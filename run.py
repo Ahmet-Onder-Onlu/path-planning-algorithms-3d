@@ -126,6 +126,8 @@ def load_params(args):
         "simulation_speed_override": cfg.get("simulation_speed_override") if getattr(args, 'simulation_speed_override', None) is None else args.simulation_speed_override,
         "simulation_agent": cfg.get("simulation_agent") if getattr(args, 'simulation_agent', None) is None else args.simulation_agent,
         "simulation_uav_scale": cfg.get("simulation_uav_scale") if getattr(args, 'simulation_uav_scale', None) is None else args.simulation_uav_scale,
+        # Obstacles (list of cylinders: [ox, oy, oz0, radius, height])
+        "obstacles": cfg.get("obstacles", []),
     }
 
     # Validation: ensure required keys exist
@@ -145,15 +147,11 @@ def load_params(args):
         if merged.get("prm_biased_height") is None:
             missing.append("prm_biased_height")
     if opt_alg == "octree":
-        # Require octree-specific parameters and corridor definition
+        # Require octree-specific parameters
         if merged.get("octree_max_depth") is None:
             missing.append("octree_max_depth")
         if merged.get("octree_min_size") is None:
             missing.append("octree_min_size")
-        if merged.get("prm_biased_width") is None:
-            missing.append("prm_biased_width")
-        if merged.get("prm_biased_height") is None:
-            missing.append("prm_biased_height")
     if missing:
         raise ValueError(f"Eksik parametreler JSON'da bulunuyor: {', '.join(sorted(set(missing)))}")
     return merged
@@ -166,7 +164,7 @@ def main():
 
     # Workspace bounds and obstacles
     bounds = np.array([[0, 10000], [0, 10000], [00, 5000]])
-    obstacles = []  # Empty environment for now - obstacles can be added later
+    obstacles = cfg.get("obstacles") or []
 
     # Graph construction
     samples, graph, graph_type = None, None, None
@@ -198,8 +196,8 @@ def main():
             k=int(cfg["k"]),
             max_depth=int(cfg["octree_max_depth"]),
             min_size=float(cfg["octree_min_size"]),
-            corridor_width=float(cfg["prm_biased_width"]),
-            corridor_height=float(cfg["prm_biased_height"]) 
+            corridor_width=float(cfg.get("prm_biased_width") or 0.0),
+            corridor_height=float(cfg.get("prm_biased_height") or (bounds[2][1]-bounds[2][0])) 
         )
         graph_type = "Octree"
     elif opt_alg == "none":

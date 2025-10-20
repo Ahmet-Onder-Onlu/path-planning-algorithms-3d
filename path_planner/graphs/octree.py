@@ -93,6 +93,15 @@ def _compute_corridor_aabb(start: List[float], goal: List[float],
     return (xmin, xmax, ymin, ymax, zmin, zmax)
 
 
+def _bounds_to_box(bounds: np.ndarray) -> Box:
+    """Convert global bounds [[xmin,xmax],[ymin,ymax],[zmin,zmax]] to Box."""
+    return (
+        float(bounds[0][0]), float(bounds[0][1]),
+        float(bounds[1][0]), float(bounds[1][1]),
+        float(bounds[2][0]), float(bounds[2][1]),
+    )
+
+
 def _subdivide_box_selective(box: Box, split_x: bool, split_y: bool, split_z: bool) -> List[Box]:
     """Subdivide the box only along selected axes.
 
@@ -136,7 +145,8 @@ def build_octree_graph(bounds: np.ndarray,
       and discards occupied cells.
     - Uses KNN with collision checks to form edges.
     """
-    roi = _compute_corridor_aabb(start, goal, corridor_width, corridor_height, bounds)
+    # Use FULL MAP bounds instead of start-goal corridor AABB (user request)
+    roi = _bounds_to_box(bounds)
 
     leaves: List[Box] = []
 
