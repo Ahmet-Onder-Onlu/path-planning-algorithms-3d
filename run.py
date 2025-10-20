@@ -1,0 +1,441 @@
+#!/usr/bin/env python3
+"""
+UAV Path Planning System
+Kinematic-constrained path planning for UAVs in 3D environments.
+Uses PRM (Probabilistic Roadmap) and A* family algorithms.
+"""
+import argparse
+import time
+import numpy as np
+import json
+import os
+from path_planner.graphs.prm import build_prm, sample_free, sample_free_biased
+from path_planner.graphs.grid_graph import build_grid
+from path_planner.graphs.octree import build_octree_graph
+
+from path_planner.global_paths.astar_kinematic import astar_search
+from path_planner.global_paths.dijkstra import dijkstra_search
+from path_planner.global_paths.theta_star import theta_star_search
+from path_planner.global_paths.lazy_theta_star import lazy_theta_star_search
+
+# curve algorithms
+from path_planner.curves.b_spline import bspline_smooth
+from path_planner.curves.bezier import bezier_smooth
+from path_planner.curves.dubins import dubins_smooth
+from path_planner.curves.euler_spiral import euler_spiral_smooth
+from path_planner.visualize import plot_3d_scene
+from path_planner.utils import path_length
+
+def parse_args():
+    """Parse command-line arguments"""
+    p = argparse.ArgumentParser(description="UAV path planning system")
+    p.add_argument("--params", type=str, default="examples/example_params.json",
+                   help="Path to parameter JSON file")
+    # CLI overrides are optional; if not provided, all parameters MUST exist in JSON.
+    p.add_argument("--num_samples", type=int, help="Number of PRM samples (override JSON)")
+    p.add_argument("--k", type=int, help="Number of KNN connections (override JSON)")
+    p.add_argument("--rmin", type=float, help="Minimum turning radius (m) (override JSON)")
+    p.add_argument("--speed", type=float, help="UAV speed (m/s) (override JSON)")
+    p.add_argument("--max_pitch_deg", type=float, help="Maximum pitch angle (deg) (override JSON)")
+    p.add_argument("--max_roll_deg", type=float, help="Maximum roll angle (deg) (override JSON)")
+    p.add_argument("--max_yaw_deg", type=float, help="Maximum yaw change (deg) (override JSON)")
+    p.add_argument("--start", type=float, nargs=3, help="Start position [x,y,z] (override JSON)")
+    p.add_argument("--goal", type=float, nargs=3, help="Goal position [x,y,z] (override JSON)")
+    p.add_argument("--start_yaw_deg", type=float, help="Initial yaw angle (deg) (override JSON)")
+    p.add_argument("--seed", type=int, help="Random seed (override JSON)")
+    p.add_argument("--show_plot", type=str, help="Show visualization true/false (override JSON)")
+    p.add_argument("--global_algorithm", type=str, help="Global algorithm (override JSON)")
+    p.add_argument("--optimization_algorithm", type=str, help="Optimization algorithm (override JSON)")
+    p.add_argument("--curve_smoothing", type=str, help="Curve smoothing algorithm (override JSON)")
+    # Curve params (optional)
+    p.add_argument("--curve_num_pts", type=int, help="Number of points in smoothed curve")
+    p.add_argument("--b_spline_degree", type=int, help="B-spline degree")
+    p.add_argument("--bezier_tension", type=float, help="Bezier/Catmull-Rom tension [0..1]")
+    p.add_argument("--dubins_arc_samples", type=int, help="Arc samples per 90deg for Dubins fillets")
+    p.add_argument("--euler_window", type=float, help="Euler spiral window length (m)")
+    p.add_argument("--euler_samples_per_corner", type=int, help="Euler samples per corner")
+    p.add_argument("--local_algorithm", type=str, help="Local algorithm (override JSON)")
+    # PRM-biased corridor parameters (override JSON)
+    p.add_argument("--prm_biased_width", type=float, help="Corridor width for PRM-biased (m)")
+    p.add_argument("--prm_biased_height", type=float, help="Corridor height for PRM-biased in Z (m)")
+    # Visualization / Simulation parameters (optional; read from JSON if omitted)
+    p.add_argument("--visualization_mode", type=str, help="Visualization mode: static or simulation")
+    p.add_argument("--simulation_dt", type=float, help="Simulation time step (s)")
+    p.add_argument("--simulation_algorithm", type=str, help="Which algorithm path to simulate (A*, Dijkstra, Theta*, LazyTheta*, auto)")
+    p.add_argument("--simulation_use_smooth", type=str, help="Use smoothed path in simulation true/false")
+    p.add_argument("--simulation_playback_speed", type=float, help="Playback speed multiplier for animation")
+    p.add_argument("--simulation_speed_override", type=float, help="Override UAV speed for simulation (m/s)")
+    p.add_argument("--simulation_agent", type=str, help="Agent glyph: point or uav")
+    p.add_argument("--simulation_uav_scale", type=float, help="UAV glyph scale (meters)")
+    return p.parse_args()
+
+def load_params(args):
+    """Load configuration strictly from JSON, with optional CLI overrides. No in-code defaults."""
+    if not os.path.exists(args.params):
+        raise FileNotFoundError(f"Parametre dosyasi bulunamadi: {args.params}")
+    with open(args.params, "r", encoding="utf-8") as f:
+        cfg = json.load(f)
+
+    # Apply CLI overrides only if provided
+    def override(key, arg_val):
+        return arg_val if arg_val is not None else cfg.get(key)
+
+    merged = {
+        "num_samples": override("num_samples", args.num_samples),
+        "k": override("k", args.k),
+        "r_min": override("r_min", args.rmin),
+        "speed": override("speed", args.speed),
+        "max_pitch_deg": override("max_pitch_deg", args.max_pitch_deg),
+        "max_roll_deg": override("max_roll_deg", args.max_roll_deg),
+        "max_yaw_deg": override("max_yaw_deg", args.max_yaw_deg),
+        "start": override("start", args.start),
+        "goal": override("goal", args.goal),
+        "seed": override("seed", args.seed),
+        "start_yaw_deg": override("start_yaw_deg", getattr(args, "start_yaw_deg", None)),
+        "show_plot": cfg.get("show_plot") if args.show_plot is None else (str(args.show_plot).lower() == "true"),
+        "global_algorithm": override("global_algorithm", args.global_algorithm),
+        "optimization_algorithm": override("optimization_algorithm", args.optimization_algorithm),
+        "curve_smoothing": override("curve_smoothing", args.curve_smoothing),
+        # Curve generic and per-algorithm options (optional)
+        "curve_num_pts": cfg.get("curve_num_pts") if getattr(args, 'curve_num_pts', None) is None else args.curve_num_pts,
+        "b_spline_degree": cfg.get("b_spline_degree") if getattr(args, 'b_spline_degree', None) is None else args.b_spline_degree,
+        "bezier_tension": cfg.get("bezier_tension") if getattr(args, 'bezier_tension', None) is None else args.bezier_tension,
+        "dubins_arc_samples": cfg.get("dubins_arc_samples") if getattr(args, 'dubins_arc_samples', None) is None else args.dubins_arc_samples,
+        "euler_window": cfg.get("euler_window") if getattr(args, 'euler_window', None) is None else args.euler_window,
+        "euler_samples_per_corner": cfg.get("euler_samples_per_corner") if getattr(args, 'euler_samples_per_corner', None) is None else args.euler_samples_per_corner,
+        "local_algorithm": override("local_algorithm", args.local_algorithm),
+        # Theta*/Lazy Theta*
+        "theta_use_cone": cfg.get("theta_use_cone"),
+        "theta_cone_deg": cfg.get("theta_cone_deg"),
+        "theta_max_los_dist": cfg.get("theta_max_los_dist"),
+        "lazy_theta_use_cone": cfg.get("lazy_theta_use_cone"),
+        "lazy_theta_cone_deg": cfg.get("lazy_theta_cone_deg"),
+        "lazy_theta_max_los_dist": cfg.get("lazy_theta_max_los_dist"),
+        # PRM-biased corridor parameters (required when using prm-biased)
+        "prm_biased_width": cfg.get("prm_biased_width"),
+        "prm_biased_height": cfg.get("prm_biased_height"),
+        # Octree parameters (pass-through; required when using octree)
+        "octree_max_depth": cfg.get("octree_max_depth"),
+        "octree_min_size": cfg.get("octree_min_size"),
+        # Visualization / Simulation (optional)
+        "visualization_mode": cfg.get("visualization_mode") if getattr(args, 'visualization_mode', None) is None else args.visualization_mode,
+        "simulation_dt": cfg.get("simulation_dt") if getattr(args, 'simulation_dt', None) is None else args.simulation_dt,
+        "simulation_algorithm": cfg.get("simulation_algorithm") if getattr(args, 'simulation_algorithm', None) is None else args.simulation_algorithm,
+        "simulation_use_smooth": cfg.get("simulation_use_smooth") if getattr(args, 'simulation_use_smooth', None) is None else (str(args.simulation_use_smooth).lower() == "true"),
+        "simulation_playback_speed": cfg.get("simulation_playback_speed") if getattr(args, 'simulation_playback_speed', None) is None else args.simulation_playback_speed,
+        "simulation_speed_override": cfg.get("simulation_speed_override") if getattr(args, 'simulation_speed_override', None) is None else args.simulation_speed_override,
+        "simulation_agent": cfg.get("simulation_agent") if getattr(args, 'simulation_agent', None) is None else args.simulation_agent,
+        "simulation_uav_scale": cfg.get("simulation_uav_scale") if getattr(args, 'simulation_uav_scale', None) is None else args.simulation_uav_scale,
+    }
+
+    # Validation: ensure required keys exist
+    required = [
+        "num_samples", "k", "r_min", "speed", "max_pitch_deg", "max_roll_deg", "max_yaw_deg",
+        "start", "goal", "seed", "show_plot", "global_algorithm", "optimization_algorithm",
+        "curve_smoothing", "local_algorithm",
+        "theta_use_cone", "theta_cone_deg", "lazy_theta_use_cone", "lazy_theta_cone_deg"
+    ]
+    missing = [k for k in required if merged.get(k) is None]
+    # LOS distance can be None by design; don't require it.
+    # PRM-biased specifics required only if that algorithm is selected
+    opt_alg = str(merged.get("optimization_algorithm")).lower() if merged.get("optimization_algorithm") else None
+    if opt_alg == "prm-biased":
+        if merged.get("prm_biased_width") is None:
+            missing.append("prm_biased_width")
+        if merged.get("prm_biased_height") is None:
+            missing.append("prm_biased_height")
+    if opt_alg == "octree":
+        # Require octree-specific parameters and corridor definition
+        if merged.get("octree_max_depth") is None:
+            missing.append("octree_max_depth")
+        if merged.get("octree_min_size") is None:
+            missing.append("octree_min_size")
+        if merged.get("prm_biased_width") is None:
+            missing.append("prm_biased_width")
+        if merged.get("prm_biased_height") is None:
+            missing.append("prm_biased_height")
+    if missing:
+        raise ValueError(f"Eksik parametreler JSON'da bulunuyor: {', '.join(sorted(set(missing)))}")
+    return merged
+
+def main():
+    """Main function - orchestrates the path planning pipeline"""
+    args = parse_args()
+    cfg = load_params(args)
+    np.random.seed(cfg["seed"])
+
+    # Workspace bounds and obstacles
+    bounds = np.array([[0, 10000], [0, 10000], [00, 5000]])
+    obstacles = []  # Empty environment for now - obstacles can be added later
+
+    # Graph construction
+    samples, graph, graph_type = None, None, None
+    t0 = time.perf_counter()
+
+    opt_alg = cfg["optimization_algorithm"].lower()
+    if opt_alg == "prm":
+        # Uniform PRM sampling
+        samples = sample_free(bounds, obstacles, cfg["num_samples"])
+        graph = build_prm(samples, k=cfg["k"], obstacles=obstacles)
+        graph_type = "PRM-uniform"
+    elif opt_alg == "prm-biased":
+        # Corridor-biased sampling between start and goal (width/height strictly from JSON)
+        samples = sample_free_biased(
+            bounds, obstacles, cfg["num_samples"],
+            cfg["start"], cfg["goal"],
+            corridor_width=float(cfg["prm_biased_width"]),
+            corridor_height=float(cfg["prm_biased_height"])
+        )
+        graph = build_prm(samples, k=cfg["k"], obstacles=obstacles)
+        graph_type = "PRM-biased"
+    elif opt_alg == "octree":
+        # Octree-based waypoint graph built inside start-goal corridor AABB
+        samples, graph = build_octree_graph(
+            bounds=bounds,
+            obstacles=obstacles,
+            start=cfg["start"],
+            goal=cfg["goal"],
+            k=int(cfg["k"]),
+            max_depth=int(cfg["octree_max_depth"]),
+            min_size=float(cfg["octree_min_size"]),
+            corridor_width=float(cfg["prm_biased_width"]),
+            corridor_height=float(cfg["prm_biased_height"]) 
+        )
+        graph_type = "Octree"
+    elif opt_alg == "none":
+        # Grid-based graph
+        samples, graph = build_grid(bounds, resolution=(20, 20, 5), obstacles=obstacles)
+        graph_type = "Grid"
+    
+    t_graph = time.perf_counter() - t0
+
+    # Algorithm selection
+    sel = cfg["global_algorithm"].lower()
+    run_all = sel in ["all", "hepsi", "tum", "multi"]
+    
+    # Collect algorithm results (Dijkstra, A*, Theta*, LazyTheta*)
+    results = {}
+
+    # Run Dijkstra (global optimum w.r.t path length) first to know the best baseline
+    if (run_all or sel in ["dijkstra", "dijkstra*", "dij", "dikstra"]) and graph is not None:
+        d_path, d_stats = dijkstra_search(
+            graph, samples,
+            start=np.array(cfg["start"]),
+            goal=np.array(cfg["goal"]),
+            r_min=cfg["r_min"], speed=cfg["speed"],
+            max_pitch_deg=cfg["max_pitch_deg"],
+            max_roll_deg=cfg["max_roll_deg"],
+            max_yaw_deg=cfg["max_yaw_deg"],
+            start_yaw_deg=cfg.get("start_yaw_deg")
+        )
+        results["Dijkstra"] = {"path": d_path, "stats": d_stats}
+
+    # Run A* (also when in ALL mode)
+    if (sel == "a*" or run_all):
+        if graph is not None:
+            a_path, a_stats = astar_search(
+                graph, samples,
+                start=np.array(cfg["start"]),
+                goal=np.array(cfg["goal"]),
+                r_min=cfg["r_min"], speed=cfg["speed"],
+                max_pitch_deg=cfg["max_pitch_deg"],
+                max_roll_deg=cfg["max_roll_deg"],
+                max_yaw_deg=cfg["max_yaw_deg"],
+                start_yaw_deg=cfg.get("start_yaw_deg")
+            )
+            results["A*"] = {"path": a_path, "stats": a_stats}
+        else:
+            print("Graph is not available for A*")
+    if (run_all or sel in ["theta*", "theta", "theta-star", "thetastar"]) and graph is not None:
+        t_path, t_stats = theta_star_search(
+            graph, samples,
+            start=np.array(cfg["start"]),
+            goal=np.array(cfg["goal"]),
+            r_min=cfg["r_min"], speed=cfg["speed"],
+            max_pitch_deg=cfg["max_pitch_deg"],
+            max_roll_deg=cfg["max_roll_deg"],
+            max_yaw_deg=cfg["max_yaw_deg"],
+            obstacles=obstacles,
+            start_yaw_deg=cfg.get("start_yaw_deg"),
+            use_cone=bool(cfg.get("theta_use_cone")),
+            cone_deg=float(cfg.get("theta_cone_deg")),
+            max_los_dist=cfg.get("theta_max_los_dist")
+        )
+        results["Theta*"] = {"path": t_path, "stats": t_stats}
+
+    if (run_all or sel in ["lazy-theta*", "lazy theta*", "lazy_theta*", "lazytheta*"]) and graph is not None:
+        lt_path, lt_stats = lazy_theta_star_search(
+            graph, samples,
+            start=np.array(cfg["start"]),
+            goal=np.array(cfg["goal"]),
+            r_min=cfg["r_min"], speed=cfg["speed"],
+            max_pitch_deg=cfg["max_pitch_deg"],
+            max_roll_deg=cfg["max_roll_deg"],
+            max_yaw_deg=cfg["max_yaw_deg"],
+            obstacles=obstacles,
+            start_yaw_deg=cfg.get("start_yaw_deg"),
+            use_cone=bool(cfg.get("lazy_theta_use_cone")),
+            cone_deg=float(cfg.get("lazy_theta_cone_deg")),
+            max_los_dist=cfg.get("lazy_theta_max_los_dist")
+        )
+        results["LazyTheta*"] = {"path": lt_path, "stats": lt_stats}
+
+    # For each algorithm, compute lengths and optional smoothing (B-spline / Bezier / Dubins / Euler-spiral)
+    for name, data in results.items():
+        pth = data.get("path")
+        if pth:
+            data["raw_len"] = path_length(pth)
+            sp = None
+            curve_alg = (cfg.get("curve_smoothing") or "").lower()
+            if curve_alg:
+                num_pts = int(cfg.get("curve_num_pts") or 200)
+                if curve_alg in ["b_spline", "bspline", "b-spline"]:
+                    degree = int(cfg.get("b_spline_degree") or 3)
+                    sp = bspline_smooth(
+                        np.array(pth), degree=degree, num_pts=num_pts,
+                        r_min=cfg["r_min"], speed=cfg["speed"],
+                        max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                        start_yaw_deg=cfg.get("start_yaw_deg")
+                    )
+                elif curve_alg in ["bezier", "bézier", "catmullrom", "catmull-rom"]:
+                    tension = float(cfg.get("bezier_tension") or 0.0)
+                    sp = bezier_smooth(
+                        np.array(pth), num_pts=num_pts, tension=tension,
+                        r_min=cfg["r_min"], speed=cfg["speed"],
+                        max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                        start_yaw_deg=cfg.get("start_yaw_deg")
+                    )
+                elif curve_alg in ["dubins", "dubins_like", "fillet"]:
+                    arc_samp = int(cfg.get("dubins_arc_samples") or 10)
+                    sp = dubins_smooth(
+                        np.array(pth), num_pts=num_pts,
+                        r_min=cfg["r_min"], speed=cfg["speed"],
+                        max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                        start_yaw_deg=cfg.get("start_yaw_deg"),
+                        arc_samples_per_90deg=arc_samp
+                    )
+                elif curve_alg in ["euler_spiral", "clothoid", "eulerspiral"]:
+                    ewin = float(cfg.get("euler_window") or 400.0)
+                    eco = int(cfg.get("euler_samples_per_corner") or 40)
+                    sp = euler_spiral_smooth(
+                        np.array(pth), num_pts=num_pts,
+                        euler_window=ewin, samples_per_corner=eco,
+                        r_min=cfg["r_min"], speed=cfg["speed"],
+                        max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                        start_yaw_deg=cfg.get("start_yaw_deg")
+                    )
+            data["smooth_path"] = sp
+            data["smooth_len"] = path_length(sp) if sp is not None else None
+        else:
+            data["raw_len"], data["smooth_len"], data["smooth_path"] = None, None, None
+    # Write results to log file
+    with open("log.txt", "w", encoding='utf-8') as f:
+        f.write("==== UAV Yol Planlama Sistemi Log ====\n")
+        f.write(f"Graf tipi: {graph_type}\n")
+        f.write(f"Parametreler: {json.dumps(cfg, indent=2, ensure_ascii=False)}\n\n")
+        f.write(f"Graf olusturma suresi: {t_graph:.3f}s\n")
+        f.write(f"Secilen algoritma: {cfg['global_algorithm']}\n")
+        f.write(f"Optimizasyon algoritmasi: {cfg['optimization_algorithm']}\n")
+        f.write(f"Egri yumusatma: {cfg['curve_smoothing']}\n")
+        f.write(f"Lokal algoritma: {cfg['local_algorithm']}\n\n")
+        for name, data in results.items():
+            f.write(f"-- {name} --\n")
+            st = data.get("stats", {"time": 0.0, "expanded": 0, "rejects": []})
+            f.write(f"Arama suresi: {st['time']:.3f}s\n")
+            f.write(f"Genisletilen dugum sayisi: {st['expanded']}\n")
+            rl = data.get("raw_len"); sl = data.get("smooth_len")
+            if rl:
+                f.write(f"Ham yol uzunlugu: {rl:.2f} m\n")
+            if sl:
+                f.write(f"Yumusatilmis yol uzunlugu: {sl:.2f} m\n")
+            if not data.get("path"):
+                f.write("Uygun yol bulunamadi.\n")
+            f.write("-- Reddedilen kenarlar --\n")
+            for (u, v, reason) in st.get("rejects", [])[:50]:
+                f.write(f"  {u}->{v} : {reason}\n")
+    # Visualization / Simulation
+    d_path = results.get("Dijkstra", {}).get("path")
+    a_path = results.get("A*", {}).get("path")
+    t_path = results.get("Theta*", {}).get("path")
+    lt_path = results.get("LazyTheta*", {}).get("path")
+    d_smooth = results.get("Dijkstra", {}).get("smooth_path")
+    a_smooth = results.get("A*", {}).get("smooth_path")
+    t_smooth = results.get("Theta*", {}).get("smooth_path")
+    lt_smooth = results.get("LazyTheta*", {}).get("smooth_path")
+    if d_path or a_path or t_path or lt_path:
+        viz_mode = (cfg.get("visualization_mode") or "static").lower()
+        if viz_mode == "simulation":
+            choice = (cfg.get("simulation_algorithm") or "auto").lower()
+            use_smooth = bool(cfg.get("simulation_use_smooth"))
+            # Preference order for auto: A* -> Theta* -> LazyTheta* -> Dijkstra
+            def pick(name, raw, smooth):
+                if use_smooth and smooth is not None and len(smooth) >= 2:
+                    return name, smooth
+                return name, raw
+            selected_name, selected_path = None, None
+            if choice in ["auto", "", None]:
+                for nm, raw, sm in [("A*", a_path, a_smooth), ("Theta*", t_path, t_smooth), ("LazyTheta*", lt_path, lt_smooth), ("Dijkstra", d_path, d_smooth)]:
+                    candidate = (sm if use_smooth else raw)
+                    if candidate is not None and len(candidate) >= 2:
+                        selected_name, selected_path = pick(nm, raw, sm)
+                        break
+            else:
+                key = choice.replace(" ", "").replace("_", "")
+                mapping = {
+                    "a*": ("A*", a_path, a_smooth),
+                    "astar": ("A*", a_path, a_smooth),
+                    "theta*": ("Theta*", t_path, t_smooth),
+                    "thetastar": ("Theta*", t_path, t_smooth),
+                    "lazytheta*": ("LazyTheta*", lt_path, lt_smooth),
+                    "lazythetastar": ("LazyTheta*", lt_path, lt_smooth),
+                    "dijkstra": ("Dijkstra", d_path, d_smooth),
+                }
+                if key in mapping:
+                    nm, raw, sm = mapping[key]
+                    selected_name, selected_path = pick(nm, raw, sm)
+
+            if selected_path is not None and len(selected_path) >= 2:
+                from path_planner.visualize import animate_simulation
+                dt = float(cfg.get("simulation_dt") or 0.1)
+                playback = float(cfg.get("simulation_playback_speed") or 1.0)
+                sim_speed = float(cfg.get("simulation_speed_override") or cfg["speed"])
+                agent_kind = (cfg.get("simulation_agent") or "uav").lower()
+                uav_scale = float(cfg.get("simulation_uav_scale") or 200.0)
+                animate_simulation(
+                    bounds, obstacles, samples,
+                    path=selected_path,
+                    speed=sim_speed,
+                    dt=dt,
+                    show_plot=cfg["show_plot"],
+                    params=cfg, graph_type=graph_type, algo_label=selected_name or "Path",
+                    playback_speed=playback,
+                    agent_type=agent_kind,
+                    uav_scale=uav_scale
+                )
+            else:
+                print("Simülasyon için uygun yol bulunamadı; statik görselleştirme kullanılıyor.")
+                plot_3d_scene(
+                    bounds, obstacles, samples,
+                    raw_path=a_path, smooth_path=a_smooth,
+                    start=cfg["start"], goal=cfg["goal"], show_plot=cfg["show_plot"],
+                    params=cfg, graph_type=graph_type,
+                    astar_path=a_path,
+                    theta_path=t_path, lazy_theta_path=lt_path,
+                    theta_smooth_path=t_smooth, lazy_theta_smooth_path=lt_smooth,
+                    dijkstra_path=d_path, dijkstra_smooth_path=d_smooth
+                )
+        else:
+            plot_3d_scene(
+                bounds, obstacles, samples,
+                raw_path=a_path, smooth_path=a_smooth,
+                start=cfg["start"], goal=cfg["goal"], show_plot=cfg["show_plot"],
+                params=cfg, graph_type=graph_type,
+                astar_path=a_path,
+                theta_path=t_path, lazy_theta_path=lt_path,
+                theta_smooth_path=t_smooth, lazy_theta_smooth_path=lt_smooth,
+                dijkstra_path=d_path, dijkstra_smooth_path=d_smooth
+            )
+
+
+if __name__ == "__main__":
+    main()
