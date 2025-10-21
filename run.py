@@ -9,7 +9,7 @@ import time
 import numpy as np
 import json
 import os
-from path_planner.graphs.prm import build_prm, sample_free, sample_free_biased
+from path_planner.graphs.prm import build_prm, sample_free, sample_free_biased, sample_free_obstacle_biased
 from path_planner.graphs.grid_graph import build_grid
 from path_planner.graphs.octree import build_octree_graph
 
@@ -123,6 +123,13 @@ def load_params(args):
         "simulation_uav_scale": cfg.get("simulation_uav_scale") if getattr(args, 'simulation_uav_scale', None) is None else args.simulation_uav_scale,
         # Obstacles (list of cylinders: [ox, oy, oz0, radius, height])
         "obstacles": cfg.get("obstacles", []),
+        # PRM sampling options (optional)
+        "prm_sampling_mode": cfg.get("prm_sampling_mode"),
+        "prm_obstacle_bias": cfg.get("prm_obstacle_bias"),
+        "prm_obstacle_bias_ratio": cfg.get("prm_obstacle_bias_ratio"),
+        "prm_obstacle_sigma_scale": cfg.get("prm_obstacle_sigma_scale"),
+        # Octree optional flags (pass-through)
+        "octree_obs": cfg.get("octree_obs"),
     }
 
     # Validation: ensure required keys exist
@@ -165,10 +172,25 @@ def main():
     if opt_alg in ["prm-biased", "prmbiased", "prmcorridor", "biasedprm"]:
         opt_alg = "prm"
     if opt_alg == "prm":
-        # Uniform PRM sampling
-        samples = sample_free(bounds, obstacles, cfg["num_samples"])
-        graph = build_prm(samples, k=cfg["k"], obstacles=obstacles)
-        graph_type = "PRM-uniform"
+        # PRM sampling mode: 'uniform' (default) or 'gaussian' (obstacle-centered)
+        mode = (cfg.get("prm_sampling_mode") or "").lower().strip()
+        # Backward-compat: if boolean bias flag provided, map to gaussian
+        if not mode:
+            if bool(cfg.get("prm_obstacle_bias")):
+                mode = "gaussian"
+            else:
+                mode = "uniform"
+
+        if mode in ["gaussian", "obstacle_gaussian", "obstacle-biased", "obs", "biased"] and len(obstacles) > 0:
+            ratio = float(cfg.get("prm_obstacle_bias_ratio") or 0.6)
+            sigma_scale = float(cfg.get("prm_obstacle_sigma_scale") or 2.0)
+            samples = sample_free_obstacle_biased(bounds, obstacles, int(cfg["num_samples"]), ratio, sigma_scale)
+            graph_type = "PRM-obs-biased"
+        else:
+            samples = sample_free(bounds, obstacles, int(cfg["num_samples"]))
+            graph_type = "PRM-uniform"
+
+        graph = build_prm(samples, k=int(cfg["k"]), obstacles=obstacles)
     # Note: 'prm-biased' is deprecated; it maps to uniform PRM over full bounds
     elif opt_alg == "octree":
         # Octree-based waypoint graph built inside start-goal corridor AABB

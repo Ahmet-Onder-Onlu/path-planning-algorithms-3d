@@ -1,5 +1,5 @@
 ==== UAV Yol Planlama Sistemi Log ====
-Graf tipi: Octree
+Graf tipi: PRM-obs-biased
 Parametreler: {
   "num_samples": 3000,
   "k": 80,
@@ -21,8 +21,8 @@ Parametreler: {
   "seed": 0,
   "start_yaw_deg": 20.0,
   "show_plot": true,
-  "global_algorithm": "Theta*",
-  "optimization_algorithm": "octree",
+  "global_algorithm": "A*",
+  "optimization_algorithm": "prm",
   "curve_smoothing": "b_spline",
   "curve_num_pts": null,
   "b_spline_degree": null,
@@ -69,68 +69,72 @@ Parametreler: {
       200.0,
       3200.0
     ]
-  ]
+  ],
+  "prm_sampling_mode": "gaussian",
+  "prm_obstacle_bias": true,
+  "prm_obstacle_bias_ratio": 0.6,
+  "prm_obstacle_sigma_scale": 2.0,
+  "octree_obs": true
 }
 
-Graf olusturma suresi: 19.459s
-Secilen algoritma: Theta*
-Optimizasyon algoritmasi: octree
+Graf olusturma suresi: 105.234s
+Secilen algoritma: A*
+Optimizasyon algoritmasi: prm
 Egri yumusatma: b_spline
 Lokal algoritma: 
 
--- Theta* --
-Arama suresi: 1.519s
-Genisletilen dugum sayisi: 19
-Ham yol uzunlugu: 11537.80 m
-Yumusatilmis yol uzunlugu: 11577.09 m
+-- A* --
+Arama suresi: 0.315s
+Genisletilen dugum sayisi: 1188
+Uygun yol bulunamadi.
 -- Reddedilen kenarlar --
-  440->0 : std:pitch 13.5>12.0
-  440->1 : std:pitch 43.5>12.0
-  440->5 : std:pitch 13.0>12.0
-  440->9 : std:pitch 12.9>12.0
-  440->64 : std:pitch 58.9>12.0
-  440->18 : std:pitch 23.1>12.0
-  440->20 : std:pitch 23.0>12.0
-  440->19 : std:pitch 31.9>12.0
-  440->23 : std:pitch 31.7>12.0
-  440->21 : std:pitch 20.9>12.0
-  440->2 : std:yaw 51.6>30.0
-  440->22 : std:pitch 19.8>12.0
-  7->32 : std:roll 35.6>30.0
-  7->10 : std:pitch 90.0>12.0
-  7->6 : std:roll 55.7>30.0
-  7->8 : std:roll 37.4>30.0
-  7->9 : std:pitch 45.0>12.0
-  440->9 : skip:pitch 12.9>12.0
-  7->34 : std:pitch 45.0>12.0
-  7->11 : std:pitch 35.3>12.0
-  7->33 : std:yaw 52.1>30.0
-  440->33 : skip:yaw 30.7>30.0
-  7->21 : std:pitch 90.0>12.0
-  440->21 : skip:pitch 20.9>12.0
-  7->48 : std:pitch 63.4>12.0
-  440->48 : skip:pitch 18.9>12.0
-  7->20 : std:pitch 63.4>12.0
-  440->20 : skip:pitch 23.0>12.0
-  7->35 : std:pitch 26.6>12.0
-  440->35 : skip:yaw 30.7>30.0
-  7->14 : std:yaw 64.4>30.0
-  7->16 : std:pitch 24.1>12.0
-  7->22 : std:pitch 54.7>12.0
-  440->22 : skip:pitch 19.8>12.0
-  7->4 : std:yaw 116.6>30.0
-  7->5 : std:pitch 21.4>12.0
-  440->5 : skip:pitch 13.0>12.0
-  7->49 : std:pitch 45.0>12.0
-  440->49 : skip:pitch 17.1>12.0
-  7->0 : std:yaw 173.1>30.0
-  440->0 : skip:pitch 13.5>12.0
-  7->36 : std:yaw 52.1>30.0
-  440->36 : skip:yaw 35.3>30.0
-  7->24 : std:pitch 90.0>12.0
-  440->24 : skip:pitch 29.2>12.0
-  7->28 : std:pitch 41.8>12.0
-  440->28 : skip:pitch 17.4>12.0
-  7->39 : std:pitch 18.4>12.0
-  440->39 : skip:yaw 35.3>30.0
-  7->50 : std:pitch 71.6>12.0
+  3000->738 : yaw 59.8>30.0
+  3000->1097 : pitch 20.5>12.0
+  3000->984 : pitch 31.3>12.0
+  3000->2630 : pitch 32.8>12.0
+  3000->1277 : pitch 73.7>12.0
+  3000->2164 : pitch 21.0>12.0
+  3000->757 : pitch 17.6>12.0
+  3000->495 : pitch 62.6>12.0
+  3000->117 : pitch 18.4>12.0
+  3000->1672 : pitch 25.5>12.0
+  3000->685 : pitch 36.1>12.0
+  425->1691 : pitch 64.1>12.0
+  425->1343 : pitch 43.3>12.0
+  425->1540 : pitch 55.6>12.0
+  425->478 : pitch 47.1>12.0
+  425->1651 : pitch 65.0>12.0
+  425->325 : pitch 53.2>12.0
+  425->284 : pitch 44.2>12.0
+  425->1240 : pitch 37.5>12.0
+  425->1231 : pitch 24.7>12.0
+  425->1545 : pitch 32.6>12.0
+  425->1668 : pitch 18.8>12.0
+  425->645 : pitch 55.9>12.0
+  425->423 : pitch 31.8>12.0
+  425->644 : pitch 31.7>12.0
+  425->1232 : pitch 30.2>12.0
+  425->703 : yaw 37.5>30.0
+  425->251 : pitch 56.3>12.0
+  425->803 : pitch 38.1>12.0
+  425->757 : pitch 31.0>12.0
+  425->1833 : pitch 28.1>12.0
+  425->1097 : pitch 24.7>12.0
+  425->117 : pitch 38.7>12.0
+  425->18 : pitch 32.8>12.0
+  425->1559 : pitch 26.5>12.0
+  425->1204 : pitch 19.6>12.0
+  425->58 : pitch 34.1>12.0
+  425->851 : pitch 12.4>12.0
+  425->548 : pitch 14.8>12.0
+  425->1430 : pitch 35.0>12.0
+  425->878 : pitch 76.4>12.0
+  425->417 : pitch 21.5>12.0
+  425->2630 : pitch 47.7>12.0
+  425->599 : pitch 14.1>12.0
+  425->1296 : pitch 30.7>12.0
+  425->941 : pitch 77.1>12.0
+  425->141 : pitch 33.5>12.0
+  425->1358 : pitch 20.1>12.0
+  425->1534 : yaw 47.3>30.0
+  425->563 : pitch 19.7>12.0

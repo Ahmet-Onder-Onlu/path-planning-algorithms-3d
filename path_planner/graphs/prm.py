@@ -4,6 +4,7 @@ Sampling free/obstacle space and building a graph in 3D environments
 """
 import numpy as np
 from path_planner.utils import euclid
+import random
 
 
 def sample_free(bounds, obstacles, n):
@@ -88,6 +89,72 @@ def sample_free_biased(bounds, obstacles, n, start, goal, corridor_width, corrid
 
         if not point_in_obstacle((x, y, z), obstacles):
             samples.append((x, y, z))
+    return samples
+
+def sample_free_obstacle_biased(bounds, obstacles, n, bias_ratio=0.6, sigma_scale=2.0):
+    """
+    Obstacle-centered Gaussian-biased sampling in 3D.
+
+    - In XY, sample around obstacle centers with Gaussian N(0, sigma^2),
+      where sigma = sigma_scale * obstacle_radius.
+    - In Z, sample around obstacle mid-height with Gaussian and clip to bounds.
+    - Reject any points that land inside any obstacle; fall back to retries.
+    - Remaining samples (1 - bias_ratio) are drawn uniformly.
+
+    Args:
+        bounds: [[xmin,xmax], [ymin,ymax], [zmin,zmax]]
+        obstacles: list of cylinders (ox, oy, oz0, radius, height)
+        n: total number of samples requested
+        bias_ratio: fraction [0..1] of samples drawn near obstacles
+        sigma_scale: multiplier for Gaussian sigma in XY (sigma = scale * radius)
+
+    Returns:
+        samples: list[(x,y,z)] of free-space samples
+    """
+    if not obstacles or bias_ratio <= 0.0:
+        return sample_free(bounds, obstacles, n)
+
+    xmin, xmax = bounds[0]
+    ymin, ymax = bounds[1]
+    zmin, zmax = bounds[2]
+
+    n_bias = int(round(n * min(max(bias_ratio, 0.0), 1.0)))
+    n_uniform = max(0, n - n_bias)
+
+    samples = []
+    # Biased (Gaussian) samples near obstacles
+    tries = 0
+    max_tries = n_bias * 50 + 100
+    while len(samples) < n_bias and tries < max_tries:
+        tries += 1
+        # Pick a random obstacle to bias around
+        ox, oy, oz0, radius, height = random.choice(obstacles)
+        sigma_xy = max(1e-6, float(sigma_scale) * float(radius))
+        z_center = oz0 + 0.5 * float(height)
+        # use a moderate spread in Z; clip to bounds after sampling
+        sigma_z = max(1.0, 0.35 * float(height))
+
+        x = np.random.normal(loc=ox, scale=sigma_xy)
+        y = np.random.normal(loc=oy, scale=sigma_xy)
+        z = np.random.normal(loc=z_center, scale=sigma_z)
+
+        # clip to global bounds
+        x = float(np.clip(x, xmin, xmax))
+        y = float(np.clip(y, ymin, ymax))
+        z = float(np.clip(z, zmin, zmax))
+
+        if not point_in_obstacle((x, y, z), obstacles):
+            samples.append((x, y, z))
+
+    # If biased sampling struggled, top up with uniform
+    if len(samples) < n_bias:
+        add = n_bias - len(samples)
+        samples.extend(sample_free(bounds, obstacles, add))
+
+    # Remaining samples: uniform over free space
+    if n_uniform > 0:
+        samples.extend(sample_free(bounds, obstacles, n_uniform))
+
     return samples
 
 def point_in_obstacle(p, obstacles):
