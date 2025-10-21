@@ -1,9 +1,11 @@
 """
 Octree-based graph construction for 3D path planning
 
-Builds an adaptive set of waypoints using an octree over a corridor
-between start and goal, then connects them with KNN edges while
-checking obstacle intersections, similar to PRM but with structured
+Builds an adaptive set of waypoints using an octree over the full map
+bounds. It recursively subdivides space into axis-aligned boxes and
+discards boxes intersecting obstacles, keeping the largest free boxes
+down to a minimum size or maximum depth. Leaf centers are connected
+with obstacle-aware KNN edges, similar to PRM but with structured
 sampling from an octree.
 """
 from __future__ import annotations
@@ -135,9 +137,7 @@ def build_octree_graph(bounds: np.ndarray,
                        goal: List[float],
                        k: int,
                        max_depth: int,
-                       min_size: float,
-                       corridor_width: float,
-                       corridor_height: float) -> Tuple[List[Tuple[float, float, float]], Dict[int, List[int]]]:
+                       min_size: float) -> Tuple[List[Tuple[float, float, float]], Dict[int, List[int]]]:
     """
     Build a KNN graph over octree leaf centers inside a corridor AABB.
 
@@ -145,18 +145,24 @@ def build_octree_graph(bounds: np.ndarray,
       and discards occupied cells.
     - Uses KNN with collision checks to form edges.
     """
-    # Use FULL MAP bounds instead of start-goal corridor AABB (user request)
+    # Use FULL MAP bounds instead of a start-goal corridor AABB
     roi = _bounds_to_box(bounds)
 
     leaves: List[Box] = []
 
     def recurse(box: Box, depth: int) -> None:
-        # Discard fully occupied boxes
-        if _box_intersects_any_obstacle(box, obstacles):
-            return
         sx, sy, sz = _box_size(box)
-        if max(sx, sy, sz) <= min_size or depth >= max_depth:
+        intersects = _box_intersects_any_obstacle(box, obstacles)
+        # If box is free (no intersection), keep it as a leaf if within limits
+        if not intersects:
+            if max(sx, sy, sz) <= min_size or depth >= max_depth:
+                leaves.append(box)
+                return
+            # Otherwise, we can keep it large by not subdividing further
             leaves.append(box)
+            return
+        # Box intersects obstacles: subdivide if we still can, else discard
+        if max(sx, sy, sz) <= min_size or depth >= max_depth:
             return
         # Split only along axes still larger than min_size (anisotropic refinement)
         split_x = sx > min_size

@@ -30,7 +30,7 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
         goal: Goal position
         show_plot: Show on screen (True) or save to file (False)
         params: Parameters dict (to display)
-        graph_type: Graph type (PRM, PRM-biased, Grid, etc.)
+        graph_type: Graph type (PRM, Octree, Grid, etc.)
         astar_path: Points selected by the A* algorithm
     """
     fig = plt.figure(figsize=(12, 8))

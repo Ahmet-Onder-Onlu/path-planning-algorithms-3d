@@ -1,5 +1,5 @@
 ==== UAV Yol Planlama Sistemi Log ====
-Graf tipi: PRM-uniform
+Graf tipi: Octree
 Parametreler: {
   "num_samples": 3000,
   "k": 80,
@@ -21,8 +21,8 @@ Parametreler: {
   "seed": 0,
   "start_yaw_deg": 20.0,
   "show_plot": true,
-  "global_algorithm": "A*",
-  "optimization_algorithm": "prm",
+  "global_algorithm": "Theta*",
+  "optimization_algorithm": "octree",
   "curve_smoothing": "b_spline",
   "curve_num_pts": null,
   "b_spline_degree": null,
@@ -37,8 +37,6 @@ Parametreler: {
   "lazy_theta_use_cone": true,
   "lazy_theta_cone_deg": 90.0,
   "lazy_theta_max_los_dist": 1000.0,
-  "prm_biased_width": 500.0,
-  "prm_biased_height": 4000.0,
   "octree_max_depth": 8,
   "octree_min_size": 600.0,
   "visualization_mode": "simulation",
@@ -74,65 +72,65 @@ Parametreler: {
   ]
 }
 
-Graf olusturma suresi: 123.599s
-Secilen algoritma: A*
-Optimizasyon algoritmasi: prm
+Graf olusturma suresi: 19.459s
+Secilen algoritma: Theta*
+Optimizasyon algoritmasi: octree
 Egri yumusatma: b_spline
 Lokal algoritma: 
 
--- A* --
-Arama suresi: 0.158s
-Genisletilen dugum sayisi: 568
-Ham yol uzunlugu: 12736.81 m
-Yumusatilmis yol uzunlugu: 12789.32 m
+-- Theta* --
+Arama suresi: 1.519s
+Genisletilen dugum sayisi: 19
+Ham yol uzunlugu: 11537.80 m
+Yumusatilmis yol uzunlugu: 11577.09 m
 -- Reddedilen kenarlar --
-  3000->1977 : pitch 36.7>12.0
-  3000->1584 : pitch 51.4>12.0
-  3000->1935 : pitch 71.8>12.0
-  3000->778 : pitch 55.9>12.0
-  3000->2887 : pitch 21.0>12.0
-  3000->1585 : pitch 62.4>12.0
-  3000->541 : pitch 71.4>12.0
-  3000->666 : pitch 69.7>12.0
-  3000->983 : yaw 53.5>30.0
-  3000->966 : yaw 60.2>30.0
-  3000->578 : pitch 38.6>12.0
-  3000->1898 : pitch 46.3>12.0
-  3000->233 : pitch 40.6>12.0
-  3000->496 : pitch 40.9>12.0
-  3000->899 : pitch 24.3>12.0
-  3000->2353 : yaw 36.5>30.0
-  3000->2556 : pitch 12.5>12.0
-  3000->1940 : pitch 35.5>12.0
-  2880->1977 : pitch 72.0>12.0
-  2880->2297 : pitch 15.2>12.0
-  2880->1584 : pitch 75.0>12.0
-  2880->578 : pitch 58.2>12.0
-  2880->983 : yaw 80.9>30.0
-  2880->1585 : pitch 87.2>12.0
-  2880->899 : pitch 36.4>12.0
-  2880->2887 : pitch 24.0>12.0
-  2880->966 : yaw 87.6>30.0
-  2880->496 : pitch 58.3>12.0
-  2880->233 : pitch 54.0>12.0
-  2880->1898 : pitch 53.2>12.0
-  2880->778 : pitch 55.4>12.0
-  2880->666 : pitch 83.0>12.0
-  2880->2353 : yaw 56.2>30.0
-  2880->541 : pitch 83.0>12.0
-  2880->1935 : pitch 65.2>12.0
-  2880->2556 : pitch 17.4>12.0
-  2880->1940 : pitch 45.5>12.0
-  2880->245 : yaw 49.9>30.0
-  2880->1049 : pitch 33.8>12.0
-  2880->1465 : pitch 23.1>12.0
-  2880->408 : pitch 18.2>12.0
-  2880->107 : pitch 58.2>12.0
-  2880->1544 : pitch 23.1>12.0
-  2880->536 : pitch 17.0>12.0
-  2880->2940 : pitch 75.6>12.0
-  2880->2204 : pitch 22.2>12.0
-  2880->57 : yaw 73.3>30.0
-  2880->1665 : pitch 30.4>12.0
-  2880->686 : pitch 53.3>12.0
-  2880->1453 : pitch 53.8>12.0
+  440->0 : std:pitch 13.5>12.0
+  440->1 : std:pitch 43.5>12.0
+  440->5 : std:pitch 13.0>12.0
+  440->9 : std:pitch 12.9>12.0
+  440->64 : std:pitch 58.9>12.0
+  440->18 : std:pitch 23.1>12.0
+  440->20 : std:pitch 23.0>12.0
+  440->19 : std:pitch 31.9>12.0
+  440->23 : std:pitch 31.7>12.0
+  440->21 : std:pitch 20.9>12.0
+  440->2 : std:yaw 51.6>30.0
+  440->22 : std:pitch 19.8>12.0
+  7->32 : std:roll 35.6>30.0
+  7->10 : std:pitch 90.0>12.0
+  7->6 : std:roll 55.7>30.0
+  7->8 : std:roll 37.4>30.0
+  7->9 : std:pitch 45.0>12.0
+  440->9 : skip:pitch 12.9>12.0
+  7->34 : std:pitch 45.0>12.0
+  7->11 : std:pitch 35.3>12.0
+  7->33 : std:yaw 52.1>30.0
+  440->33 : skip:yaw 30.7>30.0
+  7->21 : std:pitch 90.0>12.0
+  440->21 : skip:pitch 20.9>12.0
+  7->48 : std:pitch 63.4>12.0
+  440->48 : skip:pitch 18.9>12.0
+  7->20 : std:pitch 63.4>12.0
+  440->20 : skip:pitch 23.0>12.0
+  7->35 : std:pitch 26.6>12.0
+  440->35 : skip:yaw 30.7>30.0
+  7->14 : std:yaw 64.4>30.0
+  7->16 : std:pitch 24.1>12.0
+  7->22 : std:pitch 54.7>12.0
+  440->22 : skip:pitch 19.8>12.0
+  7->4 : std:yaw 116.6>30.0
+  7->5 : std:pitch 21.4>12.0
+  440->5 : skip:pitch 13.0>12.0
+  7->49 : std:pitch 45.0>12.0
+  440->49 : skip:pitch 17.1>12.0
+  7->0 : std:yaw 173.1>30.0
+  440->0 : skip:pitch 13.5>12.0
+  7->36 : std:yaw 52.1>30.0
+  440->36 : skip:yaw 35.3>30.0
+  7->24 : std:pitch 90.0>12.0
+  440->24 : skip:pitch 29.2>12.0
+  7->28 : std:pitch 41.8>12.0
+  440->28 : skip:pitch 17.4>12.0
+  7->39 : std:pitch 18.4>12.0
+  440->39 : skip:yaw 35.3>30.0
+  7->50 : std:pitch 71.6>12.0

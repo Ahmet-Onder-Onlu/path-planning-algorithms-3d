@@ -1,8 +1,8 @@
 UAV Path Planning (3D)
 
-Bu proje, 3B ortamda (10000 x 10000 x 5000) UAV yol planlaması için PRM/Grid tabanlı grafikler ve A*/Dijkstra/Theta* ailesi arama algoritmaları kullanır.
+Bu proje, 3B ortamda (10000 x 10000 x 5000) UAV yol planlaması için PRM/Octree/Grid tabanlı grafikler ve A*/Dijkstra/Theta* ailesi arama algoritmalarını kullanır.
 
-Önemli: Varsayılan parametreler kaldırıldı. Tüm parametreler JSON dosyasından okunur. İsteğe bağlı olarak CLI ile override edebilirsiniz.
+Önemli: Varsayılan parametreler kaldırıldı. Tüm parametreler JSON dosyasından okunur. İsterseniz CLI ile override edebilirsiniz.
 
 Kullanım
 - Parametre dosyası: `examples/example_params.json`
@@ -13,10 +13,13 @@ Kullanım
 python .\run.py --params .\examples\example_params.json
 ```
 
-PRM-Biased Ayarları (JSON):
-- `optimization_algorithm`: "prm-biased"
-- `prm_biased_width`: Başlangıç-hedef koridor genişliği (metre)
-- `prm_biased_height`: Z ekseninde koridor yüksekliği (metre)
+Graf seçenekleri (JSON):
+- `optimization_algorithm`: `"prm"`, `"octree"` veya `"none"` (grid)
+  - `prm`: Tüm harita üzerinde uniform PRM örneklemesi (koridor parametreleri kaldırıldı).
+  - `octree`: Tüm harita sınırları içinde engelleri dışlayan oktree tabanlı düğümler (bkz. README_OCTREE.md).
+  - `none`: Sabit grid grafiği.
+
+Not: Önceki `prm-biased` (koridor) modu kaldırıldı ve `prm` ile eşleştirildi.
 
 Tüm zorunlu parametreler JSON'da bulunmalıdır. Eksik bir parametre olduğunda uygulama hata verir.
 

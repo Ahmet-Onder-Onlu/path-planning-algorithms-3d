@@ -18,10 +18,8 @@
     "simulation_speed_override": 70.0,
     "simulation_agent": "uav",
     "simulation_uav_scale": 220.0,
-    "global_algorithm": "A*",
-    "optimization_algorithm": "prm",
-    "prm_biased_width": 500.0,
-    "prm_biased_height": 4000.0,
+    "global_algorithm": "Theta*",
+    "optimization_algorithm": "octree",
     "obstacles": [
         [2000.0, 1500.0, 0.0, 400.0, 2500.0],
         [4500.0, 3500.0, 0.0, 320.0, 3000.0],

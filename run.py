@@ -55,9 +55,7 @@ def parse_args():
     p.add_argument("--euler_window", type=float, help="Euler spiral window length (m)")
     p.add_argument("--euler_samples_per_corner", type=int, help="Euler samples per corner")
     p.add_argument("--local_algorithm", type=str, help="Local algorithm (override JSON)")
-    # PRM-biased corridor parameters (override JSON)
-    p.add_argument("--prm_biased_width", type=float, help="Corridor width for PRM-biased (m)")
-    p.add_argument("--prm_biased_height", type=float, help="Corridor height for PRM-biased in Z (m)")
+    # Note: PRM corridor parameters removed; PRM and Octree apply to full map
     # Visualization / Simulation parameters (optional; read from JSON if omitted)
     p.add_argument("--visualization_mode", type=str, help="Visualization mode: static or simulation")
     p.add_argument("--simulation_dt", type=float, help="Simulation time step (s)")
@@ -111,9 +109,6 @@ def load_params(args):
         "lazy_theta_use_cone": cfg.get("lazy_theta_use_cone"),
         "lazy_theta_cone_deg": cfg.get("lazy_theta_cone_deg"),
         "lazy_theta_max_los_dist": cfg.get("lazy_theta_max_los_dist"),
-        # PRM-biased corridor parameters (required when using prm-biased)
-        "prm_biased_width": cfg.get("prm_biased_width"),
-        "prm_biased_height": cfg.get("prm_biased_height"),
         # Octree parameters (pass-through; required when using octree)
         "octree_max_depth": cfg.get("octree_max_depth"),
         "octree_min_size": cfg.get("octree_min_size"),
@@ -139,13 +134,8 @@ def load_params(args):
     ]
     missing = [k for k in required if merged.get(k) is None]
     # LOS distance can be None by design; don't require it.
-    # PRM-biased specifics required only if that algorithm is selected
+    # Algorithm-specific requireds
     opt_alg = str(merged.get("optimization_algorithm")).lower() if merged.get("optimization_algorithm") else None
-    if opt_alg == "prm-biased":
-        if merged.get("prm_biased_width") is None:
-            missing.append("prm_biased_width")
-        if merged.get("prm_biased_height") is None:
-            missing.append("prm_biased_height")
     if opt_alg == "octree":
         # Require octree-specific parameters
         if merged.get("octree_max_depth") is None:
@@ -170,22 +160,16 @@ def main():
     samples, graph, graph_type = None, None, None
     t0 = time.perf_counter()
 
-    opt_alg = cfg["optimization_algorithm"].lower()
+    # Normalize optimization algorithm; treat any prm-biased variant as PRM (full-map)
+    opt_alg = (cfg["optimization_algorithm"] or "").lower().replace(" ", "").replace("_", "")
+    if opt_alg in ["prm-biased", "prmbiased", "prmcorridor", "biasedprm"]:
+        opt_alg = "prm"
     if opt_alg == "prm":
         # Uniform PRM sampling
         samples = sample_free(bounds, obstacles, cfg["num_samples"])
         graph = build_prm(samples, k=cfg["k"], obstacles=obstacles)
         graph_type = "PRM-uniform"
-    elif opt_alg == "prm-biased":
-        # Corridor-biased sampling between start and goal (width/height strictly from JSON)
-        samples = sample_free_biased(
-            bounds, obstacles, cfg["num_samples"],
-            cfg["start"], cfg["goal"],
-            corridor_width=float(cfg["prm_biased_width"]),
-            corridor_height=float(cfg["prm_biased_height"])
-        )
-        graph = build_prm(samples, k=cfg["k"], obstacles=obstacles)
-        graph_type = "PRM-biased"
+    # Note: 'prm-biased' is deprecated; it maps to uniform PRM over full bounds
     elif opt_alg == "octree":
         # Octree-based waypoint graph built inside start-goal corridor AABB
         samples, graph = build_octree_graph(
@@ -195,9 +179,7 @@ def main():
             goal=cfg["goal"],
             k=int(cfg["k"]),
             max_depth=int(cfg["octree_max_depth"]),
-            min_size=float(cfg["octree_min_size"]),
-            corridor_width=float(cfg.get("prm_biased_width") or 0.0),
-            corridor_height=float(cfg.get("prm_biased_height") or (bounds[2][1]-bounds[2][0])) 
+            min_size=float(cfg["octree_min_size"]) 
         )
         graph_type = "Octree"
     elif opt_alg == "none":
