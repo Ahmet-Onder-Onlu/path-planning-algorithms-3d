@@ -201,8 +201,9 @@ def lazy_theta_star_search(graph: Dict[int, List[int]],
             pos_n = arr[node]
             pos_v = arr[nb]
 
-            # Preferred parent: use parent(node) (do not check LOS yet - lazy)
-            cand_parent_key = parent_key if parent_key is not None else (node, hq)
+            # A*-like expansion (Lazy Theta*): always use current node as parent here,
+            # defer LOS(parent(n), n) check to pop-time repair step.
+            cand_parent_key = (node, hq)
             # ebeveyn basligi
             g_par, gp_key, par_heading = visited[cand_parent_key]
 

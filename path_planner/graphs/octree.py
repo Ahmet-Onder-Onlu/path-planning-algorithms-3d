@@ -8,7 +8,6 @@ down to a minimum size or maximum depth. Leaf centers are connected
 with obstacle-aware KNN edges, similar to PRM but with structured
 sampling from an octree.
 """
-from __future__ import annotations
 
 from typing import List, Tuple, Dict, Optional
 import numpy as np
@@ -67,32 +66,6 @@ def _box_center(box: Box) -> Tuple[float, float, float]:
     )
 
 
-def _compute_corridor_aabb(start: List[float], goal: List[float],
-                           width_xy: float, height_z: float,
-                           bounds: np.ndarray) -> Box:
-    """Axis-aligned bounding box around the start-goal segment.
-
-    We use a simple AABB expansion around min/max of start/goal in XY
-    and a centered Z band.
-    """
-    sx, sy, sz = map(float, start)
-    gx, gy, gz = map(float, goal)
-    xmin = min(sx, gx) - abs(width_xy)
-    xmax = max(sx, gx) + abs(width_xy)
-    ymin = min(sy, gy) - abs(width_xy)
-    ymax = max(sy, gy) + abs(width_xy)
-    zc = 0.5 * (sz + gz)
-    zmin = zc - 0.5 * abs(height_z)
-    zmax = zc + 0.5 * abs(height_z)
-
-    # Clip to global bounds
-    xmin = max(xmin, float(bounds[0][0]))
-    xmax = min(xmax, float(bounds[0][1]))
-    ymin = max(ymin, float(bounds[1][0]))
-    ymax = min(ymax, float(bounds[1][1]))
-    zmin = max(zmin, float(bounds[2][0]))
-    zmax = min(zmax, float(bounds[2][1]))
-    return (xmin, xmax, ymin, ymax, zmin, zmax)
 
 
 def _bounds_to_box(bounds: np.ndarray) -> Box:

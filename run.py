@@ -9,7 +9,7 @@ import time
 import numpy as np
 import json
 import os
-from path_planner.graphs.prm import build_prm, sample_free, sample_free_biased, sample_free_obstacle_biased
+from path_planner.graphs.prm import build_prm, sample_free, sample_free_obstacle_biased
 from path_planner.graphs.grid_graph import build_grid
 from path_planner.graphs.octree import build_octree_graph
 
