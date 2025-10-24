@@ -1,8 +1,8 @@
 ==== UAV Yol Planlama Sistemi Log ====
-Graf tipi: PRM-uniform
+Graf tipi: PRM-obs-biased
 Parametreler: {
-  "num_samples": 1000,
-  "k": 80,
+  "num_samples": 3000,
+  "k": 100,
   "r_min": 55.0,
   "speed": 50.0,
   "max_pitch_deg": 12.0,
@@ -21,7 +21,7 @@ Parametreler: {
   "seed": 0,
   "start_yaw_deg": 20.0,
   "show_plot": true,
-  "global_algorithm": "theta*",
+  "global_algorithm": "lazytheta*",
   "optimization_algorithm": "prm",
   "curve_smoothing": "b_spline",
   "curve_num_pts": null,
@@ -49,93 +49,114 @@ Parametreler: {
   "simulation_uav_scale": 220.0,
   "obstacles": [
     [
-      2000.0,
       1500.0,
+      1200.0,
       0.0,
       400.0,
       2500.0
     ],
     [
+      3000.0,
+      1500.0,
+      0.0,
+      350.0,
+      2800.0
+    ],
+    [
       4500.0,
-      3500.0,
+      2500.0,
       0.0,
       320.0,
       3000.0
     ],
     [
-      7000.0,
-      5500.0,
+      6000.0,
+      2200.0,
+      0.0,
+      250.0,
+      3100.0
+    ],
+    [
+      8000.0,
+      4400.0,
+      0.0,
+      100.0,
+      3200.0
+    ],
+    [
+      8500.0,
+      6500.0,
       0.0,
       200.0,
-      3200.0
+      3300.0
     ]
   ],
-  "prm_sampling_mode": "uniform",
+  "prm_sampling_mode": "gaussian",
   "prm_obstacle_bias": false,
-  "prm_obstacle_bias_ratio": 0.6,
-  "prm_obstacle_sigma_scale": 2.0,
+  "prm_obstacle_bias_ratio": 0.3,
+  "prm_obstacle_sigma_scale": 7.0,
   "octree_obs": false
 }
 
-Graf olusturma suresi: 0.618s
-Secilen algoritma: theta*
+Graf olusturma suresi: 3.973s
+Secilen algoritma: lazytheta*
 Optimizasyon algoritmasi: prm
 Egri yumusatma: b_spline
 Lokal algoritma: 
 
--- Theta* --
-Arama suresi: 0.004s
-Genisletilen dugum sayisi: 9
-Ham yol uzunlugu: 11945.43 m
-Yumusatilmis yol uzunlugu: 12025.79 m
+-- LazyTheta* --
+Arama suresi: 0.264s
+Genisletilen dugum sayisi: 249
+Ham yol uzunlugu: 12229.33 m
+Yumusatilmis yol uzunlugu: 12266.77 m
 -- Reddedilen kenarlar --
-  1000->778 : std:pitch 55.9>12.0
-  1000->541 : std:pitch 71.4>12.0
-  1000->666 : std:pitch 69.7>12.0
-  1000->983 : std:yaw 53.5>30.0
-  1000->966 : std:yaw 60.2>30.0
-  1000->578 : std:pitch 38.6>12.0
-  1000->233 : std:pitch 40.6>12.0
-  1000->496 : std:pitch 40.9>12.0
-  1000->899 : std:pitch 24.3>12.0
-  1000->536 : std:pitch 13.7>12.0
-  1000->245 : std:yaw 33.7>30.0
-  1000->107 : std:pitch 44.6>12.0
-  1000->57 : std:yaw 54.8>30.0
-  1000->408 : std:pitch 12.8>12.0
-  1000->686 : std:pitch 41.7>12.0
-  1000->850 : std:pitch 60.2>12.0
-  1000->352 : std:pitch 87.1>12.0
-  1000->800 : std:pitch 18.9>12.0
-  1000->789 : std:pitch 13.1>12.0
-  194->408 : std:pitch 17.5>12.0
-  194->623 : std:yaw 30.3>30.0
-  194->986 : std:pitch 62.4>12.0
-  194->698 : std:pitch 29.9>12.0
-  194->899 : std:pitch 21.0>12.0
-  194->597 : std:pitch 76.5>12.0
-  194->686 : std:pitch 57.0>12.0
-  194->578 : std:pitch 24.7>12.0
-  194->26 : std:pitch 54.2>12.0
-  194->496 : std:pitch 31.8>12.0
-  194->427 : std:pitch 58.2>12.0
-  194->251 : std:pitch 35.8>12.0
-  194->949 : std:pitch 65.8>12.0
-  194->107 : std:pitch 45.9>12.0
-  194->830 : std:pitch 47.5>12.0
-  194->397 : std:pitch 75.4>12.0
-  194->245 : std:yaw 128.1>30.0
-  194->311 : std:pitch 47.8>12.0
-  194->256 : std:pitch 16.7>12.0
-  194->555 : std:pitch 81.9>12.0
-  194->233 : std:pitch 25.0>12.0
-  194->273 : std:pitch 22.4>12.0
-  194->261 : std:pitch 69.8>12.0
-  194->785 : std:pitch 49.3>12.0
-  194->651 : std:pitch 14.3>12.0
-  194->136 : std:pitch 27.6>12.0
-  194->348 : std:pitch 81.5>12.0
-  194->409 : std:pitch 57.6>12.0
-  194->907 : std:pitch 57.7>12.0
-  194->983 : std:yaw 147.9>30.0
-  194->666 : std:pitch 26.9>12.0
+  3000->114 : lazy_parent_edge:pitch 90.0>12.0
+  3000->114 : std:pitch 90.0>12.0
+  3000->880 : lazy_parent_edge:pitch 90.0>12.0
+  3000->880 : std:pitch 90.0>12.0
+  3000->636 : lazy_parent_edge:pitch 90.0>12.0
+  3000->636 : std:pitch 90.0>12.0
+  3000->465 : lazy_parent_edge:pitch 62.4>12.0
+  3000->465 : std:pitch 62.4>12.0
+  3000->672 : std:pitch 26.6>12.0
+  3000->528 : lazy_parent_edge:assumed_los_dist_exceeds_max
+  3000->528 : std:pitch 90.0>12.0
+  3000->818 : lazy_parent_edge:assumed_los_dist_exceeds_max
+  3000->818 : std:pitch 44.8>12.0
+  3000->593 : lazy_parent_edge:assumed_los_dist_exceeds_max
+  3000->593 : std:pitch 90.0>12.0
+  3000->1310 : std:yaw 63.8>30.0
+  3000->214 : std:pitch 32.2>12.0
+  3000->874 : std:pitch 38.0>12.0
+  3000->173 : lazy_parent_edge:assumed_los_dist_exceeds_max
+  3000->173 : std:pitch 90.0>12.0
+  3000->760 : lazy_parent_edge:assumed_los_dist_exceeds_max
+  3000->760 : std:pitch 90.0>12.0
+  3000->2487 : std:yaw 49.1>30.0
+  3000->144 : lazy_parent_edge:assumed_los_dist_exceeds_max
+  3000->144 : std:pitch 90.0>12.0
+  3000->1623 : lazy_parent_edge:assumed_los_dist_exceeds_max
+  3000->1623 : std:pitch 16.9>12.0
+  3000->711 : lazy_parent_edge:assumed_los_dist_exceeds_max
+  3000->711 : std:pitch 90.0>12.0
+  3000->1191 : std:pitch 31.1>12.0
+  3000->330 : lazy_parent_edge:assumed_los_dist_exceeds_max
+  3000->330 : std:pitch 90.0>12.0
+  463->1623 : std:pitch 72.2>12.0
+  463->1716 : lazy_parent_edge:assumed_los_dist_exceeds_max
+  463->1716 : std:pitch 20.7>12.0
+  463->2287 : lazy_parent_edge:assumed_los_dist_exceeds_max
+  463->2287 : std:pitch 68.2>12.0
+  463->375 : std:yaw 93.1>30.0
+  463->152 : lazy_parent_edge:assumed_los_dist_exceeds_max
+  463->152 : std:pitch 48.9>12.0
+  463->693 : std:pitch 61.2>12.0
+  463->1956 : std:pitch 77.0>12.0
+  463->2487 : std:yaw 131.6>30.0
+  463->71 : std:pitch 65.7>12.0
+  463->913 : lazy_parent_edge:assumed_los_dist_exceeds_max
+  463->913 : std:pitch 66.9>12.0
+  463->462 : std:pitch 67.0>12.0
+  463->110 : std:pitch 67.1>12.0
+  463->235 : lazy_parent_edge:assumed_los_dist_exceeds_max
+  463->235 : std:pitch 30.1>12.0

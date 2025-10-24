@@ -78,7 +78,7 @@ def lazy_theta_star_search(graph: Dict[int, List[int]],
                            cone_deg: float,
                            max_los_dist: Optional[float]):
     """
-    Kinematik kisitli Lazy Theta*.
+    Lazy Theta* search algorithm with kinematic constraints.
     """
     samples = list(samples)
     pts = samples.copy()
@@ -134,7 +134,7 @@ def lazy_theta_star_search(graph: Dict[int, List[int]],
         if gcost > best_g + 1e-9:
             continue
 
-    # Lazy check: if there is no LOS(parent(node), node) then repair the parent
+        # Lazy check: if there is no LOS(parent(node), node) then repair the parent
         if parent_key is not None:
             p_idx, p_hq = parent_key
             p_state = visited.get(parent_key)
@@ -204,7 +204,6 @@ def lazy_theta_star_search(graph: Dict[int, List[int]],
             # A*-like expansion (Lazy Theta*): always use current node as parent here,
             # defer LOS(parent(n), n) check to pop-time repair step.
             cand_parent_key = (node, hq)
-            # ebeveyn basligi
             g_par, gp_key, par_heading = visited[cand_parent_key]
 
             # Optional cone gating: accept only if within angle cone
