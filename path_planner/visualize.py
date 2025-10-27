@@ -387,7 +387,24 @@ def animate_simulation(bounds, obstacles, samples,
     # Bounds
     ax.set_xlim(bounds[0]); ax.set_ylim(bounds[1]); ax.set_zlim(bounds[2])
     ax.set_xlabel('X (m)'); ax.set_ylabel('Y (m)'); ax.set_zlabel('Z (m)')
-    ax.set_title(f"UAV Simulation: {graph_type} + {algo_label}")
+    # Title with graph, algorithm and optional curve smoothing
+    title = f"UAV Simulation: {graph_type} + {algo_label}"
+    try:
+        if params:
+            use_smooth = bool(params.get('simulation_use_smooth'))
+            smooth_alg = (params.get('curve_smoothing') or '').strip().lower()
+            if smooth_alg:
+                mapping = {
+                    'b_spline': 'B-spline', 'bspline': 'B-spline', 'b-spline': 'B-spline',
+                    'bezier': 'Bezier', 'catmullrom': 'Catmull-Rom', 'catmull-rom': 'Catmull-Rom',
+                    'dubins': 'Dubins-like', 'dubins_like': 'Dubins-like', 'fillet': 'Dubins-like',
+                    'euler_spiral': 'Euler spiral', 'eulerspiral': 'Euler spiral', 'clothoid': 'Euler spiral',
+                }
+                pretty = mapping.get(smooth_alg, smooth_alg)
+                title += f" + {pretty}" + ("" if use_smooth else " (off)")
+    except Exception:
+        pass
+    ax.set_title(title)
     ax.legend(loc='upper left')
 
     # Info box
