@@ -186,5 +186,5 @@ Notlar ve İpuçları
 
 Lisans
 
-Bu depoda lisans dosyası bulunmuyorsa lütfen kullanım koşulları için depo sahibine danışın.
+GNU GENERAL PUBLIC LICENSE VERSION 2
 
