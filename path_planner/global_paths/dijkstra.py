@@ -1,6 +1,8 @@
 """
 Dijkstra search algorithm with kinematic constraints
 Finds the globally optimal path (shortest distance) subject to UAV kinematics.
+Also filters start/goal KNN links that intersect obstacles (important for
+non-PRM graphs like Octree where base graph is safe but S/G links are added here).
 """
 import heapq
 import math
@@ -9,11 +11,13 @@ from path_planner.utils import (
     euclid, heading_xy, pitch_angle, angle_diff,
     required_turning_radius_chord, roll_from_turning_radius
 )
+from path_planner.graphs.prm import segment_in_obstacle
 
 
 def dijkstra_search(graph, samples, start, goal,
                     r_min, speed,
                     max_pitch_deg, max_roll_deg, max_yaw_deg,
+                    obstacles,
                     start_yaw_deg):
     """
     Dijkstra search (uniform-cost) with kinematic constraints
@@ -50,10 +54,20 @@ def dijkstra_search(graph, samples, start, goal,
         idxs = np.argsort(d)
         return [int(i) for i in idxs if i != idx][:K]
 
-    # Build adjacency including start/goal links
+    # Build adjacency including start/goal links (with obstacle filtering)
     adj = {i: list(neighs) for i, neighs in graph.items()}
-    adj[s_idx] = [int(j) for j in knn_indices(s_idx, K=20) if j < len(graph)]
-    adj[g_idx] = [int(j) for j in knn_indices(g_idx, K=20) if j < len(graph)]
+    def safe_knn_links(idx):
+        raw = [int(j) for j in knn_indices(idx, K=20) if j < len(graph)]
+        if obstacles is None:
+            return raw
+        res = []
+        for j in raw:
+            if not segment_in_obstacle(arr[idx], arr[j], obstacles):
+                res.append(int(j))
+        return res
+
+    adj[s_idx] = safe_knn_links(s_idx)
+    adj[g_idx] = safe_knn_links(g_idx)
     for nb in adj[s_idx]:
         adj.setdefault(nb, []).append(s_idx)
     for nb in adj[g_idx]:

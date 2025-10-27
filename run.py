@@ -228,6 +228,7 @@ def main():
             max_pitch_deg=cfg["max_pitch_deg"],
             max_roll_deg=cfg["max_roll_deg"],
             max_yaw_deg=cfg["max_yaw_deg"],
+            obstacles=obstacles,
             start_yaw_deg=cfg.get("start_yaw_deg")
         )
         results["Dijkstra"] = {"path": d_path, "stats": d_stats}
@@ -243,6 +244,7 @@ def main():
                 max_pitch_deg=cfg["max_pitch_deg"],
                 max_roll_deg=cfg["max_roll_deg"],
                 max_yaw_deg=cfg["max_yaw_deg"],
+                obstacles=obstacles,
                 start_yaw_deg=cfg.get("start_yaw_deg")
             )
             results["A*"] = {"path": a_path, "stats": a_stats}

@@ -111,10 +111,20 @@ def theta_star_search(graph: Dict[int, List[int]],
         idxs = np.argsort(d)
         return [int(i) for i in idxs if i != idx][:K]
 
-    # Adjacency list + start/goal connections
+    # Adjacency list + start/goal connections (filtering S/G links for obstacle intersections)
     adj = {i: list(neighs) for i, neighs in graph.items()}
-    adj[s_idx] = [int(j) for j in knn_indices(s_idx, K=20) if j < len(graph)]
-    adj[g_idx] = [int(j) for j in knn_indices(g_idx, K=20) if j < len(graph)]
+    def safe_knn_links(idx):
+        raw = [int(j) for j in knn_indices(idx, K=20) if j < len(graph)]
+        if obstacles is None:
+            return raw
+        res = []
+        for j in raw:
+            if not segment_in_obstacle(arr[idx], arr[j], obstacles):
+                res.append(int(j))
+        return res
+
+    adj[s_idx] = safe_knn_links(s_idx)
+    adj[g_idx] = safe_knn_links(g_idx)
     for nb in adj[s_idx]:
         adj.setdefault(nb, []).append(s_idx)
     for nb in adj[g_idx]:
