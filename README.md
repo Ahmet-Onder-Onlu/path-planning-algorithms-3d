@@ -13,7 +13,7 @@ Demo
 Features
 
 - 3D workspace: 10000 × 10000 × 5000 m (fixed)
-- Obstacle model: Vertical cylinders [ox, oy, oz0, radius, height]
+- Obstacle model: Vertical cylinders [ox, oy, oz0, radius, height] and axis-aligned boxes [xmin, ymin, zmin, xmax, ymax, zmax]
 - Graph construction: PRM (uniform and obstacle‑centered Gaussian bias), Octree, Grid
 - Global search: Dijkstra, A*, Theta*, Lazy Theta* (all kinematically constrained)
 - Curve smoothing: B‑Spline, Bezier (Catmull–Rom based), Dubins‑like fillet, Euler‑spiral variants
@@ -146,7 +146,11 @@ Visualization / Simulation
 - `simulation_uav_scale`: UAV model scale (m) (suggested: ~200).
 
 Obstacles
-- `obstacles`: List of vertical cylinders. Each element: `[ox, oy, oz0, radius, height]` in meters.
+- `obstacles`: Each element can be one of:
+  - Vertical cylinder: `[ox, oy, oz0, radius, height]` (meters)
+  - Axis-aligned box (AABB/wall/block): `[xmin, ymin, zmin, xmax, ymax, zmax]` (meters)
+  
+  Mixing both types in the same list is supported. Boxes make it easy to define thin, tall “walls” by choosing a small thickness in X or Y and a large height.
 
 CLI Override Map (subset)
 

@@ -51,21 +51,38 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
                       s=25, alpha=0.9, color='black', label='A* selected points', 
                       edgecolors='darkgray', linewidth=0.5, marker='o')
 
-    # Show obstacles as cylinders (approx)
-    for (ox, oy, oz0, radius, height) in obstacles:
-    # Draw top ring and lines
-        theta = np.linspace(0, 2 * np.pi, 36)
-        x = ox + radius * np.cos(theta)
-        y = oy + radius * np.sin(theta)
-        ztop = oz0 + height
-        
-    # Bottom and top circles
-        ax.plot(x, y, np.full_like(x, oz0), color='red', alpha=0.7)
-        ax.plot(x, y, np.full_like(x, ztop), color='red', alpha=0.7)
-        
-    # Low-density points for cylinder body
-        ax.scatter(x, y, np.full_like(x, oz0 + height * 0.5), 
-                  s=1, alpha=0.08, color='red')
+    # Show obstacles (cylinders and/or boxes)
+    for obs in obstacles or []:
+        arr = np.asarray(obs, dtype=float).reshape(-1)
+        if arr.size >= 6:
+            xmin, ymin, zmin, xmax, ymax, zmax = arr[:6]
+            # Draw as translucent gray box
+            try:
+                def _box_faces(xmin, xmax, ymin, ymax, zmin, zmax):
+                    return [
+                        np.array([[xmin, ymin, zmin], [xmax, ymin, zmin], [xmax, ymax, zmin], [xmin, ymax, zmin]]),
+                        np.array([[xmin, ymin, zmax], [xmax, ymin, zmax], [xmax, ymax, zmax], [xmin, ymax, zmax]]),
+                        np.array([[xmin, ymin, zmin], [xmax, ymin, zmin], [xmax, ymin, zmax], [xmin, ymin, zmax]]),
+                        np.array([[xmin, ymax, zmin], [xmax, ymax, zmin], [xmax, ymax, zmax], [xmin, ymax, zmax]]),
+                        np.array([[xmin, ymin, zmin], [xmin, ymax, zmin], [xmin, ymax, zmax], [xmin, ymin, zmax]]),
+                        np.array([[xmax, ymin, zmin], [xmax, ymax, zmin], [xmax, ymax, zmax], [xmax, ymin, zmax]]),
+                    ]
+                faces = _box_faces(xmin, xmax, ymin, ymax, zmin, zmax)
+                box = Poly3DCollection(faces, facecolor='gray', edgecolor='dimgray', alpha=0.35)
+                ax.add_collection3d(box)
+            except Exception:
+                # Outline fallback
+                ax.plot([xmin, xmax, xmax, xmin, xmin], [ymin, ymin, ymax, ymax, ymin], [zmin]*5, color='gray', alpha=0.7)
+                ax.plot([xmin, xmax, xmax, xmin, xmin], [ymin, ymin, ymax, ymax, ymin], [zmax]*5, color='gray', alpha=0.7)
+        elif arr.size >= 5:
+            ox, oy, oz0, radius, height = arr[:5]
+            theta = np.linspace(0, 2 * np.pi, 36)
+            x = ox + radius * np.cos(theta)
+            y = oy + radius * np.sin(theta)
+            ztop = oz0 + height
+            ax.plot(x, y, np.full_like(x, oz0), color='red', alpha=0.7)
+            ax.plot(x, y, np.full_like(x, ztop), color='red', alpha=0.7)
+            ax.scatter(x, y, np.full_like(x, oz0 + height * 0.5), s=1, alpha=0.08, color='red')
 
     # Show raw path
     if raw_path:
@@ -208,6 +225,21 @@ def _draw_cylinder(ax, ox: float, oy: float, oz0: float, radius: float, height: 
     ax.add_collection3d(Poly3DCollection([bottom], facecolor=color, edgecolor=color, alpha=alpha))
 
 
+def _draw_box(ax, xmin: float, ymin: float, zmin: float,
+              xmax: float, ymax: float, zmax: float,
+              color: str = 'gray', alpha: float = 0.35):
+    faces = [
+        np.array([[xmin, ymin, zmin], [xmax, ymin, zmin], [xmax, ymax, zmin], [xmin, ymax, zmin]]),
+        np.array([[xmin, ymin, zmax], [xmax, ymin, zmax], [xmax, ymax, zmax], [xmin, ymax, zmax]]),
+        np.array([[xmin, ymin, zmin], [xmax, ymin, zmin], [xmax, ymin, zmax], [xmin, ymin, zmax]]),
+        np.array([[xmin, ymax, zmin], [xmax, ymax, zmin], [xmax, ymax, zmax], [xmin, ymax, zmax]]),
+        np.array([[xmin, ymin, zmin], [xmin, ymax, zmin], [xmin, ymax, zmax], [xmin, ymin, zmax]]),
+        np.array([[xmax, ymin, zmin], [xmax, ymax, zmin], [xmax, ymax, zmax], [xmax, ymin, zmax]]),
+    ]
+    box = Poly3DCollection(faces, facecolor=color, edgecolor='dimgray', alpha=alpha)
+    ax.add_collection3d(box)
+
+
 def _resample_path_by_speed(path: List[Tuple[float, float, float]], speed: float, dt: float):
     """
     Resample a discrete path to constant time-step positions following speed.
@@ -325,19 +357,29 @@ def animate_simulation(bounds, obstacles, samples,
         if pts.size:
             ax.scatter(pts[:, 0], pts[:, 1], pts[:, 2], s=6, alpha=0.15, color='red', label='Samples')
 
-    # Obstacles (opaque blue cylinders)
+    # Obstacles (cylinders and boxes)
     if obstacles:
-        for (ox, oy, oz0, radius, height) in obstacles:
+        for obs in obstacles:
+            arr = np.asarray(obs, dtype=float).reshape(-1)
             try:
-                _draw_cylinder(ax, float(ox), float(oy), float(oz0), float(radius), float(height), color='blue', alpha=0.8, n=36)
+                if arr.size >= 6:
+                    _draw_box(ax, float(arr[0]), float(arr[1]), float(arr[2]), float(arr[3]), float(arr[4]), float(arr[5]), color='blue', alpha=0.5)
+                elif arr.size >= 5:
+                    _draw_cylinder(ax, float(arr[0]), float(arr[1]), float(arr[2]), float(arr[3]), float(arr[4]), color='blue', alpha=0.8, n=36)
             except Exception:
-                # fallback to simple rings if surface fails
-                theta = np.linspace(0, 2 * np.pi, 36)
-                x = ox + radius * np.cos(theta)
-                y = oy + radius * np.sin(theta)
-                ztop = oz0 + height
-                ax.plot(x, y, np.full_like(x, oz0), color='blue', alpha=0.9)
-                ax.plot(x, y, np.full_like(x, ztop), color='blue', alpha=0.9)
+                # Fallback outlines
+                if arr.size >= 6:
+                    xmin, ymin, zmin, xmax, ymax, zmax = arr[:6]
+                    ax.plot([xmin, xmax, xmax, xmin, xmin], [ymin, ymin, ymax, ymax, ymin], [zmin]*5, color='blue', alpha=0.9)
+                    ax.plot([xmin, xmax, xmax, xmin, xmin], [ymin, ymin, ymax, ymax, ymin], [zmax]*5, color='blue', alpha=0.9)
+                elif arr.size >= 5:
+                    ox, oy, oz0, radius, height = arr[:5]
+                    theta = np.linspace(0, 2 * np.pi, 36)
+                    x = ox + radius * np.cos(theta)
+                    y = oy + radius * np.sin(theta)
+                    ztop = oz0 + height
+                    ax.plot(x, y, np.full_like(x, oz0), color='blue', alpha=0.9)
+                    ax.plot(x, y, np.full_like(x, ztop), color='blue', alpha=0.9)
 
     # Full path
     p = np.array(path)

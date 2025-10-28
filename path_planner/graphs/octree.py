@@ -48,12 +48,40 @@ def _aabb_cylinder_intersect(box: Box, cylinder: Tuple[float, float, float, floa
     return _aabb_circle_intersect_2d(xmin, xmax, ymin, ymax, ox, oy, radius)
 
 
+def _aabb_aabb_intersect(box: Box, other: Tuple[float, float, float, float, float, float]) -> bool:
+    """Axis-aligned box vs axis-aligned box intersection."""
+    xmin, xmax, ymin, ymax, zmin, zmax = box
+    oxmin, oymin, ozmin, oxmax, oymax, ozmax = other
+    if xmin > xmax: xmin, xmax = xmax, xmin
+    if ymin > ymax: ymin, ymax = ymax, ymin
+    if zmin > zmax: zmin, zmax = zmax, zmin
+    if oxmin > oxmax: oxmin, oxmax = oxmax, oxmin
+    if oymin > oymax: oymin, oymax = oymax, oymin
+    if ozmin > ozmax: ozmin, ozmax = ozmax, ozmin
+    return not (xmax < oxmin or xmin > oxmax or
+                ymax < oymin or ymin > oymax or
+                zmax < ozmin or zmin > ozmax)
+
+
 def _box_intersects_any_obstacle(box: Box, obstacles: Optional[List[Tuple[float, float, float, float, float]]]) -> bool:
     if not obstacles:
         return False
     for obs in obstacles:
-        if _aabb_cylinder_intersect(box, obs):
-            return True
+        arr = None
+        try:
+            import numpy as _np
+            arr = _np.asarray(obs, dtype=float).reshape(-1)
+        except Exception:
+            arr = None
+        if arr is None:
+            continue
+        if arr.size >= 6:
+            # Treat as box [xmin, ymin, zmin, xmax, ymax, zmax]
+            if _aabb_aabb_intersect(box, (arr[0], arr[1], arr[2], arr[3], arr[4], arr[5])):
+                return True
+        elif arr.size >= 5:
+            if _aabb_cylinder_intersect(box, (arr[0], arr[1], arr[2], arr[3], arr[4])):
+                return True
     return False
 
 
