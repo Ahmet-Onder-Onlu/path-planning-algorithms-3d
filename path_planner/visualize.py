@@ -43,6 +43,13 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
             ax.scatter(pts[:, 0], pts[:, 1], pts[:, 2], 
                       s=6, alpha=0.3, color='red', label='PRM samples')
 
+    # Highlight PRM path points in black
+    if raw_path:
+        rp = np.array(raw_path)
+        ax.scatter(rp[:, 0], rp[:, 1], rp[:, 2], 
+                   s=25, alpha=0.9, color='black', label='PRM path points', 
+                   edgecolors='darkgray', linewidth=0.5, marker='o')
+
     # Show points selected by A* (in dark color)
     if astar_path:
         astar_pts = np.array(astar_path)
@@ -84,18 +91,18 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
             ax.plot(x, y, np.full_like(x, ztop), color='red', alpha=0.7)
             ax.scatter(x, y, np.full_like(x, oz0 + height * 0.5), s=1, alpha=0.08, color='red')
 
-    # Show raw path
+    # Show raw path (line only; points will be shown as black markers below)
     if raw_path:
         rp = np.array(raw_path)
         ax.plot(rp[:, 0], rp[:, 1], rp[:, 2], 
-               '-o', linewidth=1.5, markersize=4, 
+               '-', linewidth=1.5, 
                color='orange', label='Raw path')
 
-    # Show smoothed path
+    # Show smoothed path (final path in green)
     if smooth_path is not None:
         sp = np.array(smooth_path)
         ax.plot(sp[:, 0], sp[:, 1], sp[:, 2], 
-               '-', linewidth=2.5, color='blue', label='B-spline smoothed')
+               '-', linewidth=2.5, color='green', label='Smoothed (final)')
 
     # Start and goal points
     ax.scatter([start[0]], [start[1]], [start[2]], 
@@ -103,46 +110,55 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
     ax.scatter([goal[0]], [goal[1]], [goal[2]], 
               c='magenta', s=100, label='Goal', marker='s')
 
-    # Theta* path (optional)
+    # Theta* path (optional) — line + black nodes
     if theta_path:
         t_pts = np.array(theta_path)
         if t_pts.size:
             ax.plot(t_pts[:, 0], t_pts[:, 1], t_pts[:, 2],
-                    '-o', linewidth=1.5, markersize=4,
+                    '-', linewidth=1.5,
                     color='green', label='Theta* path')
+            ax.scatter(t_pts[:, 0], t_pts[:, 1], t_pts[:, 2],
+                       s=25, alpha=0.9, color='black', label='Theta* selected points',
+                       edgecolors='darkgray', linewidth=0.5, marker='o')
     # Theta* smoothed path
     if theta_smooth_path is not None:
         tsp = np.array(theta_smooth_path)
         if tsp.size:
             ax.plot(tsp[:, 0], tsp[:, 1], tsp[:, 2],
-                    '-', linewidth=2.0, color='darkgreen', label='Theta* B-spline')
+                    '-', linewidth=2.0, color='green', label='Theta* B-spline')
 
-    # Lazy Theta* path (optional)
+    # Lazy Theta* path (optional) — line + black nodes
     if lazy_theta_path:
         lt_pts = np.array(lazy_theta_path)
         if lt_pts.size:
             ax.plot(lt_pts[:, 0], lt_pts[:, 1], lt_pts[:, 2],
-                    '-o', linewidth=1.5, markersize=4,
+                    '-', linewidth=1.5,
                     color='purple', label='Lazy Theta* path')
+            ax.scatter(lt_pts[:, 0], lt_pts[:, 1], lt_pts[:, 2],
+                       s=25, alpha=0.9, color='black', label='Lazy Theta* selected points',
+                       edgecolors='darkgray', linewidth=0.5, marker='o')
     # Lazy Theta* smoothed path
     if lazy_theta_smooth_path is not None:
         ltsp = np.array(lazy_theta_smooth_path)
         if ltsp.size:
             ax.plot(ltsp[:, 0], ltsp[:, 1], ltsp[:, 2],
-                    '-', linewidth=2.0, color='indigo', label='Lazy Theta* B-spline')
+                    '-', linewidth=2.0, color='green', label='Lazy Theta* B-spline')
 
-    # Dijkstra path (optional)
+    # Dijkstra path (optional) — line + black nodes
     if dijkstra_path:
         d_pts = np.array(dijkstra_path)
         if d_pts.size:
             ax.plot(d_pts[:, 0], d_pts[:, 1], d_pts[:, 2],
-                    '-o', linewidth=1.8, markersize=4,
+                    '-', linewidth=1.8,
                     color='hotpink', label='Dijkstra path')
+            ax.scatter(d_pts[:, 0], d_pts[:, 1], d_pts[:, 2],
+                       s=25, alpha=0.9, color='black', label='Dijkstra selected points',
+                       edgecolors='darkgray', linewidth=0.5, marker='o')
     if dijkstra_smooth_path is not None:
         dsp = np.array(dijkstra_smooth_path)
         if dsp.size:
             ax.plot(dsp[:, 0], dsp[:, 1], dsp[:, 2],
-                    '-', linewidth=2.2, color='deeppink', label='Dijkstra B-spline')
+                    '-', linewidth=2.2, color='green', label='Dijkstra B-spline')
 
     # Axis settings
     ax.set_xlim(bounds[0])
@@ -381,9 +397,9 @@ def animate_simulation(bounds, obstacles, samples,
                     ax.plot(x, y, np.full_like(x, oz0), color='blue', alpha=0.9)
                     ax.plot(x, y, np.full_like(x, ztop), color='blue', alpha=0.9)
 
-    # Full path
+    # Full path (final path in green)
     p = np.array(path)
-    ax.plot(p[:, 0], p[:, 1], p[:, 2], '-', linewidth=1.2, color='orange', label=f'{algo_label} path')
+    ax.plot(p[:, 0], p[:, 1], p[:, 2], '-', linewidth=1.8, color='green', label=f'{algo_label} path')
 
     # Agent marker and heading line
     agent_line, = ax.plot([], [], [], 'o', color='blue', markersize=6, label='UAV')

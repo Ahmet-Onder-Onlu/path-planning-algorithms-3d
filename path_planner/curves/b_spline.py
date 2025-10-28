@@ -105,7 +105,8 @@ def bspline_smooth(path_xyz: np.ndarray,
         return sm
 
     except Exception as e:
-        print(f"B-spline hatası, linear interpolasyon kullanılıyor: {e}")
+        # Fallback when SciPy is unavailable or spline fitting fails
+        print(f"B-spline error; falling back to linear interpolation: {e}")
         N = len(path_xyz)
         if N < 2:
             return path_xyz
@@ -124,4 +125,3 @@ def bspline_smooth(path_xyz: np.ndarray,
         sm = np.array(xs)
         sm = _align_start_heading(sm, start_yaw_deg)
         return sm
-

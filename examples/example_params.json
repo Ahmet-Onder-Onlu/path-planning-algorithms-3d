@@ -31,12 +31,12 @@
   "local_algorithm": "",
   "theta_use_cone": true,
   "theta_cone_deg": 90.0,
-  "theta_max_los_dist": 2500.0,
+  "theta_max_los_dist": 3000.0,
   "lazy_theta_use_cone": true,
   "lazy_theta_cone_deg": 90.0,
-  "lazy_theta_max_los_dist": 2500.0,
-  "octree_max_depth": 8,
-  "octree_min_size": 600.0,
+  "lazy_theta_max_los_dist": 3000.0,
+  "octree_max_depth": 128,
+  "octree_min_size": 10.0,
   "visualization_mode": "simulation",
   "simulation_dt": 0.1,
   "simulation_algorithm": "auto",
@@ -45,17 +45,47 @@
   "simulation_speed_override": 70.0,
   "simulation_agent": "uav",
   "simulation_uav_scale": 220.0,
-  "obstacles": [
-    [0.0, 500.0, 0.0, 10000.0, 200.0, 400.0],
-    [4425.0, 2000.0, 0.0, 4575.0, 7000.0, 3000.0],
-    [6900.0, 3000.0, 0.0, 7100.0, 9000.0, 3500.0],
-    [1500.0, 4500.0, 0.0, 2600.0, 5800.0, 1500.0],
-    [7800.0, 1500.0, 0.0, 9000.0, 2800.0, 2000.0],
-    [8500.0, 6500.0, 0.0, 200.0, 3300.0]
+"obstacles": [
+
+  [
+    3000.0,
+    2000.0,
+    0.0,
+    500.0,
+    2500.0
   ],
+  [
+    4500.0,
+    4500.0,
+    0.0,
+    400.0,
+    3000.0
+  ],
+  [
+    7000.0,
+    5000.0,
+    0.0,
+    400.0,
+    3100.0
+  ],
+  [
+    8000.0,
+    6600.0,
+    0.0,
+    100.0,
+    3200.0
+  ],
+  [
+    8500.0,
+    6500.0,
+    0.0,
+    200.0,
+    3300.0
+  ]
+],
   "prm_sampling_mode": "gaussian",
   "prm_obstacle_bias": false,
-  "prm_obstacle_bias_ratio": 0.6,
-  "prm_obstacle_sigma_scale": 2.0,
+  "prm_obstacle_bias_ratio": 0.4,
+  "prm_obstacle_sigma_scale": 1.0,
   "octree_obs": false
 }

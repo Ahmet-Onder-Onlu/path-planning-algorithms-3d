@@ -33,12 +33,12 @@ Parametreler: {
   "local_algorithm": "",
   "theta_use_cone": true,
   "theta_cone_deg": 90.0,
-  "theta_max_los_dist": 2500.0,
+  "theta_max_los_dist": 3000.0,
   "lazy_theta_use_cone": true,
   "lazy_theta_cone_deg": 90.0,
-  "lazy_theta_max_los_dist": 2500.0,
-  "octree_max_depth": 8,
-  "octree_min_size": 600.0,
+  "lazy_theta_max_los_dist": 3000.0,
+  "octree_max_depth": 128,
+  "octree_min_size": 10.0,
   "visualization_mode": "simulation",
   "simulation_dt": 0.1,
   "simulation_algorithm": "auto",
@@ -49,44 +49,32 @@ Parametreler: {
   "simulation_uav_scale": 220.0,
   "obstacles": [
     [
-      0.0,
-      500.0,
-      0.0,
-      10000.0,
-      200.0,
-      400.0
-    ],
-    [
-      4425.0,
+      3000.0,
       2000.0,
       0.0,
-      4575.0,
-      7000.0,
+      500.0,
+      2500.0
+    ],
+    [
+      4500.0,
+      4500.0,
+      0.0,
+      400.0,
       3000.0
     ],
     [
-      6900.0,
-      3000.0,
+      7000.0,
+      5000.0,
       0.0,
-      7100.0,
-      9000.0,
-      3500.0
+      400.0,
+      3100.0
     ],
     [
-      1500.0,
-      4500.0,
+      8000.0,
+      6600.0,
       0.0,
-      2600.0,
-      5800.0,
-      1500.0
-    ],
-    [
-      7800.0,
-      1500.0,
-      0.0,
-      9000.0,
-      2800.0,
-      2000.0
+      100.0,
+      3200.0
     ],
     [
       8500.0,
@@ -98,70 +86,70 @@ Parametreler: {
   ],
   "prm_sampling_mode": "gaussian",
   "prm_obstacle_bias": false,
-  "prm_obstacle_bias_ratio": 0.6,
-  "prm_obstacle_sigma_scale": 2.0,
+  "prm_obstacle_bias_ratio": 0.4,
+  "prm_obstacle_sigma_scale": 1.0,
   "octree_obs": false
 }
 
-Graf olusturma suresi: 7.203s
+Graf olusturma suresi: 3.618s
 Secilen algoritma: theta*
 Optimizasyon algoritmasi: prm
 Egri yumusatma: b_spline
 Lokal algoritma: 
 
 -- Theta* --
-Arama suresi: 0.038s
-Genisletilen dugum sayisi: 28
-Ham yol uzunlugu: 13193.22 m
-Yumusatilmis yol uzunlugu: 13250.31 m
+Arama suresi: 0.570s
+Genisletilen dugum sayisi: 393
+Ham yol uzunlugu: 11521.03 m
+Yumusatilmis yol uzunlugu: 11547.59 m
 -- Reddedilen kenarlar --
-  3000->2614 : std:pitch 45.5>12.0
-  3000->1150 : std:pitch 55.9>12.0
-  3000->720 : std:pitch 68.9>12.0
-  3000->1298 : std:pitch 68.1>12.0
-  3000->2247 : std:pitch 41.5>12.0
-  3000->37 : std:pitch 55.1>12.0
-  3000->852 : std:pitch 48.2>12.0
-  3000->1790 : std:pitch 57.9>12.0
-  3000->932 : std:pitch 46.9>12.0
-  3000->2425 : std:pitch 50.8>12.0
-  1030->2614 : std:pitch 17.1>12.0
-  3000->2614 : skip:pitch 45.5>12.0
-  1030->932 : std:pitch 79.5>12.0
-  3000->932 : skip:pitch 46.9>12.0
-  1030->720 : std:pitch 31.8>12.0
-  3000->720 : skip:pitch 68.9>12.0
-  1030->1790 : std:pitch 61.0>12.0
-  3000->1790 : skip:pitch 57.9>12.0
-  1030->2029 : std:pitch 33.4>12.0
-  3000->2029 : skip:pitch 18.0>12.0
-  1030->1298 : std:pitch 32.0>12.0
-  3000->1298 : skip:pitch 68.1>12.0
-  1030->33 : std:pitch 13.4>12.0
-  1030->1733 : std:pitch 88.9>12.0
-  3000->1733 : skip:pitch 56.7>12.0
-  1030->2547 : std:pitch 49.6>12.0
-  1030->2902 : std:pitch 26.0>12.0
-  1030->3000 : std:yaw 180.0>30.0
-  3000->3000 : skip:zero_length
-  1835->2029 : std:pitch 65.3>12.0
-  3000->2029 : skip:pitch 18.0>12.0
-  1835->33 : std:pitch 19.4>12.0
-  1835->650 : std:pitch 71.1>12.0
-  3000->650 : skip:pitch 21.2>12.0
-  1835->456 : std:pitch 39.0>12.0
-  1835->1030 : std:roll 33.1>30.0
-  1835->499 : std:pitch 21.4>12.0
-  1835->1486 : std:pitch 54.8>12.0
-  3000->1486 : skip:pitch 22.7>12.0
-  1835->1669 : std:pitch 34.5>12.0
-  1835->2247 : std:pitch 26.4>12.0
-  3000->2247 : skip:pitch 41.5>12.0
-  1835->827 : std:pitch 47.5>12.0
-  1835->1395 : std:pitch 29.5>12.0
-  1835->932 : std:pitch 45.9>12.0
-  3000->932 : skip:pitch 46.9>12.0
-  1835->465 : std:pitch 69.1>12.0
-  3000->465 : skip:pitch 43.2>12.0
-  1835->814 : std:pitch 45.7>12.0
-  1835->2902 : std:pitch 34.7>12.0
+  3000->1813 : std:pitch 33.4>12.0
+  3000->1741 : std:pitch 27.8>12.0
+  3000->1366 : std:pitch 69.4>12.0
+  3000->1216 : std:pitch 42.5>12.0
+  3000->1816 : std:yaw 36.0>30.0
+  3000->1572 : std:pitch 35.0>12.0
+  3000->1623 : std:yaw 52.4>30.0
+  3000->2597 : std:pitch 25.0>12.0
+  3000->1897 : std:pitch 17.3>12.0
+  3000->1761 : std:pitch 65.0>12.0
+  3000->2651 : std:pitch 79.4>12.0
+  3000->1568 : std:pitch 41.9>12.0
+  3000->2598 : std:yaw 39.4>30.0
+  3000->2088 : std:pitch 19.8>12.0
+  3000->2601 : std:pitch 20.4>12.0
+  3000->2094 : std:pitch 40.6>12.0
+  3000->2894 : std:pitch 12.3>12.0
+  2966->1813 : std:pitch 19.8>12.0
+  2966->1741 : std:pitch 45.8>12.0
+  2966->2985 : std:pitch 13.1>12.0
+  2966->1816 : std:pitch 14.9>12.0
+  3000->1816 : skip:yaw 36.0>30.0
+  2966->1216 : std:pitch 65.0>12.0
+  3000->1216 : skip:pitch 42.5>12.0
+  2966->1366 : std:pitch 71.1>12.0
+  2966->1572 : std:pitch 47.7>12.0
+  3000->1572 : skip:pitch 35.0>12.0
+  2966->1623 : std:yaw 36.4>30.0
+  2966->2597 : std:pitch 34.4>12.0
+  3000->2597 : skip:pitch 25.0>12.0
+  2966->1897 : std:pitch 22.0>12.0
+  2966->1557 : std:pitch 13.8>12.0
+  3000->2598 : skip:yaw 39.4>30.0
+  2966->2088 : std:pitch 25.7>12.0
+  3000->2088 : skip:pitch 19.8>12.0
+  2966->1568 : std:pitch 53.5>12.0
+  3000->1568 : skip:pitch 41.9>12.0
+  2966->1761 : std:pitch 82.5>12.0
+  3000->1761 : skip:pitch 65.0>12.0
+  2966->2601 : std:pitch 25.0>12.0
+  3000->2601 : skip:pitch 20.4>12.0
+  2966->2894 : std:pitch 14.8>12.0
+  3000->2894 : skip:pitch 12.3>12.0
+  2966->2651 : std:pitch 82.4>12.0
+  3000->2651 : skip:pitch 79.4>12.0
+  2966->1353 : std:pitch 18.7>12.0
+  2966->2647 : std:pitch 24.0>12.0
+  3000->2647 : skip:pitch 19.4>12.0
+  2966->2094 : std:pitch 46.7>12.0
+  3000->2094 : skip:pitch 40.6>12.0

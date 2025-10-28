@@ -148,7 +148,7 @@ def astar_search(graph, samples, start, goal,
             else:
                 r_req = required_turning_radius_chord(dist, delta_yaw)
                 if r_req < r_min:
-                    reason = f"dönüş yarıçapı {r_req:.1f}<{r_min}"
+                    reason = f"donus_yaricapi {r_req:.1f}<{r_min}"
                 else:
                     roll_rad = roll_from_turning_radius(speed, r_req)
                     roll_deg = abs(math.degrees(roll_rad))
