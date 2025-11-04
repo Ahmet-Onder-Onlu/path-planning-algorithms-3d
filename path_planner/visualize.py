@@ -63,7 +63,7 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
         arr = np.asarray(obs, dtype=float).reshape(-1)
         if arr.size >= 6:
             xmin, ymin, zmin, xmax, ymax, zmax = arr[:6]
-            # Draw as translucent gray box
+            # Draw as translucent gray box (same as before)
             try:
                 def _box_faces(xmin, xmax, ymin, ymax, zmin, zmax):
                     return [
@@ -82,14 +82,10 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
                 ax.plot([xmin, xmax, xmax, xmin, xmin], [ymin, ymin, ymax, ymax, ymin], [zmin]*5, color='gray', alpha=0.7)
                 ax.plot([xmin, xmax, xmax, xmin, xmin], [ymin, ymin, ymax, ymax, ymin], [zmax]*5, color='gray', alpha=0.7)
         elif arr.size >= 5:
+            # Draw vertical cylinder as wireframe like the example runner
             ox, oy, oz0, radius, height = arr[:5]
-            theta = np.linspace(0, 2 * np.pi, 36)
-            x = ox + radius * np.cos(theta)
-            y = oy + radius * np.sin(theta)
-            ztop = oz0 + height
-            ax.plot(x, y, np.full_like(x, oz0), color='red', alpha=0.7)
-            ax.plot(x, y, np.full_like(x, ztop), color='red', alpha=0.7)
-            ax.scatter(x, y, np.full_like(x, oz0 + height * 0.5), s=1, alpha=0.08, color='red')
+            _draw_cylinder_wireframe(ax, float(ox), float(oy), float(oz0), float(radius), float(oz0 + height),
+                                     color="#444444", alpha=0.2, res=24)
 
     # Show raw path (line only; points will be shown as black markers below)
     if raw_path:
@@ -241,6 +237,25 @@ def _draw_cylinder(ax, ox: float, oy: float, oz0: float, radius: float, height: 
     ax.add_collection3d(Poly3DCollection([bottom], facecolor=color, edgecolor=color, alpha=alpha))
 
 
+def _draw_cylinder_wireframe(ax, cx: float, cy: float, z0: float, r: float, z1: float,
+                             color: str = "#444444", alpha: float = 0.2, res: int = 24):
+    """Draw a simple wireframe cylinder (top/bottom rings + vertical lines),
+    matching the example runner's style.
+    """
+    theta = np.linspace(0.0, 2.0 * np.pi, int(max(8, res)))
+    x = cx + r * np.cos(theta)
+    y = cy + r * np.sin(theta)
+    z0s = np.full_like(theta, z0)
+    z1s = np.full_like(theta, z1)
+    # rings
+    ax.plot(x, y, z0s, color=color, alpha=alpha)
+    ax.plot(x, y, z1s, color=color, alpha=alpha)
+    # verticals every ~45 degrees
+    step = max(1, int(len(theta) // 8))
+    for i in range(0, len(theta), step):
+        ax.plot([x[i], x[i]], [y[i], y[i]], [z0, z1], color=color, alpha=alpha)
+
+
 def _draw_box(ax, xmin: float, ymin: float, zmin: float,
               xmax: float, ymax: float, zmax: float,
               color: str = 'gray', alpha: float = 0.35):
@@ -381,7 +396,9 @@ def animate_simulation(bounds, obstacles, samples,
                 if arr.size >= 6:
                     _draw_box(ax, float(arr[0]), float(arr[1]), float(arr[2]), float(arr[3]), float(arr[4]), float(arr[5]), color='blue', alpha=0.5)
                 elif arr.size >= 5:
-                    _draw_cylinder(ax, float(arr[0]), float(arr[1]), float(arr[2]), float(arr[3]), float(arr[4]), color='blue', alpha=0.8, n=36)
+                    # Wireframe style to match example visualization
+                    ox, oy, oz0, radius, height = [float(v) for v in arr[:5]]
+                    _draw_cylinder_wireframe(ax, ox, oy, oz0, radius, oz0 + height, color="#444444", alpha=0.2, res=24)
             except Exception:
                 # Fallback outlines
                 if arr.size >= 6:

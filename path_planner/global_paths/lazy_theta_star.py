@@ -211,9 +211,12 @@ def lazy_theta_star_search(graph: Dict[int, List[int]],
             pos_n = arr[node]
             pos_v = arr[nb]
 
-            # A*-like expansion (Lazy Theta*): always use current node as parent here,
-            # defer LOS(parent(n), n) check to pop-time repair step.
-            cand_parent_key = (node, hq)
+            # Lazy Theta* expansion:
+            # Assume LOS(parent(u), v) holds and use parent(u) as the provisional parent
+            # (skip u) when available; otherwise fall back to u.
+            # The LOS(parent(v), v) will be validated when v is popped; if it fails,
+            # RepairVertex will relink v.
+            cand_parent_key = parent_key if parent_key is not None else (node, hq)
             g_par, gp_key, par_heading = visited[cand_parent_key]
 
             # Optional cone gating: accept only if within angle cone
