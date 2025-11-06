@@ -566,20 +566,46 @@ def main():
                 dyn_mode = str(cfg.get("dynamic_mode") or "off").lower()
                 if dyn_mode in ("on", "dynamic", "true", "yes"):
                     sensing = float(cfg.get("dynamic_sensing_range") or 3000.0)
+                    # Dynamic replan event counter for logging
+                    event_counter = 0
 
                     def _replan_cb(cur_pos, cur_yaw_deg, active_obs):
                         # rebuild graph if needed and run the selected global planner
                         nonlocal samples, graph_type
                         nonlocal opt_alg
+                        nonlocal event_counter
+                        event_counter += 1
+                        ev_id = event_counter
+                        # Open log in append mode
+                        def _log_line(s: str):
+                            try:
+                                with open("log.txt", "a", encoding="utf-8") as lf:
+                                    lf.write(s + "\n")
+                            except Exception:
+                                pass
+                        _log_line("")
+                        _log_line(f"[Dynamic Replan #{ev_id}] pos={tuple(map(lambda v: round(float(v),1), cur_pos))} yaw={cur_yaw_deg:.1f}°")
                         # 1) If a local planner is requested, try it first (APF / D* Lite)
                         local_alg = (cfg.get("local_algorithm") or "").strip()
+                        lp_path = None
+                        lp_smooth = None
+                        lp_raw_len = None
+                        lp_smooth_len = None
                         if local_alg:
                             try:
+                                import time as _t
+                                t0l = _t.perf_counter()
                                 lp_path, lp_nodes = plan_local_path(local_alg, cur_pos, tuple(cfg["goal"]), bounds, active_obs, cfg)
+                                tl = (_t.perf_counter() - t0l)
+                                if lp_path is not None and len(lp_path) >= 2:
+                                    from path_planner.utils import path_length as _plen
+                                    lp_raw_len = _plen(lp_path)
+                                    _log_line(f"  Local({local_alg}) time={tl*1000.0:.1f} ms raw_len={lp_raw_len:.2f} m")
+                                else:
+                                    _log_line(f"  Local({local_alg}) failed time={tl*1000.0:.1f} ms")
                                 if lp_path is not None and len(lp_path) >= 2:
                                     # Optionally smooth the local path too
                                     final_path = lp_path
-                                    new_raw_path = lp_path
                                     if use_smooth and (cfg.get("curve_smoothing") or "").strip():
                                         curve_alg = (cfg.get("curve_smoothing") or "").lower()
                                         num_pts = int(cfg.get("curve_num_pts") or 200)
@@ -620,7 +646,14 @@ def main():
                                                 )
                                         except Exception:
                                             pass
-                                    return final_path, new_raw_path
+                                    try:
+                                        from path_planner.utils import path_length as _plen
+                                        lp_smooth = final_path
+                                        lp_smooth_len = _plen(lp_smooth)
+                                        _log_line(f"  Local({local_alg}) smooth_len={lp_smooth_len:.2f} m")
+                                    except Exception:
+                                        pass
+                                    # Do not early return; also compute global for logging and prefer global if available
                             except Exception:
                                 pass
                         # 2) Fallback to global replanning (A*/Theta*/Lazy-Theta*/Dijkstra)
@@ -673,8 +706,23 @@ def main():
                                                        obstacles=active_obs, start_yaw_deg=cur_yaw_deg)
                             return None, {"time": 0.0, "expanded": 0}
 
+                        import time as _t
+                        t0g = _t.perf_counter()
                         new_raw_path, _ = _run_global(selected_name or "A*")
+                        tg = (_t.perf_counter() - t0g)
+                        try:
+                            from path_planner.utils import path_length as _plen
+                            if new_raw_path is not None and len(new_raw_path) >= 2:
+                                gp_raw_len = _plen(new_raw_path)
+                                _log_line(f"  Global({selected_name}) time={tg*1000.0:.1f} ms raw_len={gp_raw_len:.2f} m")
+                            else:
+                                _log_line(f"  Global({selected_name}) failed time={tg*1000.0:.1f} ms")
+                        except Exception:
+                            pass
                         if new_raw_path is None or len(new_raw_path) < 2:
+                            # If global failed but local exists, try to use local
+                            if local_alg and lp_path is not None and len(lp_path) >= 2:
+                                return (lp_smooth if (use_smooth and lp_smooth is not None) else lp_path), lp_path
                             return None, None
                         # Optional smoothing for display
                         final_path = new_raw_path
@@ -710,7 +758,29 @@ def main():
                                                                      start_yaw_deg=cur_yaw_deg)
                             except Exception:
                                 pass
-                        return final_path, new_raw_path
+                        try:
+                            from path_planner.utils import path_length as _plen
+                            gp_smooth = final_path
+                            gp_smooth_len = _plen(gp_smooth)
+                            _log_line(f"  Global({selected_name}) smooth_len={gp_smooth_len:.2f} m")
+                        except Exception:
+                            gp_smooth = final_path
+                            gp_smooth_len = None
+                        # Prefer global; if local exists and is shorter after smoothing, switch
+                        if local_alg and lp_path is not None and len(lp_path) >= 2:
+                            try:
+                                if use_smooth and lp_smooth is not None and gp_smooth is not None and lp_smooth_len is not None and gp_smooth_len is not None:
+                                    if lp_smooth_len + 1e-6 < gp_smooth_len:
+                                        _log_line("  Decision: using Local path (shorter smoothed)")
+                                        return lp_smooth, lp_path
+                                else:
+                                    # compare raw
+                                    if lp_raw_len is not None and gp_raw_len is not None and lp_raw_len + 1e-6 < gp_raw_len:
+                                        _log_line("  Decision: using Local path (shorter raw)")
+                                        return lp_path, lp_path
+                            except Exception:
+                                pass
+                        return gp_smooth, new_raw_path
 
                     dynamic_cfg = {
                         "sensing_range": sensing,

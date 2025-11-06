@@ -696,7 +696,7 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
         return False
 
     def update(_frame):
-        nonlocal step, positions, yaw_deg, pitch_deg, roll_deg, times, path_pts, nodes_pts
+        nonlocal step, positions, yaw_deg, pitch_deg, roll_deg, times, path_pts, nodes_pts, node_scatter
 
         if step >= len(positions):
             # stop
@@ -746,8 +746,11 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
                 # Update artists
                 P = np.asarray(path_pts)
                 path_line.set_data(P[:,0], P[:,1]); path_line.set_3d_properties(P[:,2])
-                if node_scatter is not None:
-                    node_scatter.remove()
+                try:
+                    if node_scatter is not None:
+                        node_scatter.remove()
+                except Exception:
+                    pass
                 node_scatter = ax.scatter(P[:,0], P[:,1], P[:,2], s=25, alpha=0.9, color='black', edgecolors='darkgray', linewidth=0.5, marker='o', label=(nodes_label or f'{algo_label} nodes'))
                 # Resample from current pose
                 positions, yaw_deg, pitch_deg, roll_deg, times = _resample_path_by_speed(path_pts, speed, dt)
