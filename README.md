@@ -36,8 +36,11 @@ Repository Structure
     - `lazy_theta_star.py`: Lazy Theta* (performs LOS checks lazily)
   - `path_planner/curves/`: Curve smoothing (post‑processing)
     - `b_spline.py`, `bezier.py`, `dubins.py`, `euler_spiral.py`
-  - `path_planner/visualize.py`: Static 3D plotting (`plot_3d_scene`) and simulation (`animate_simulation`).
-  - `path_planner/utils.py`: Geometry/kinematics utilities (distance, angles, turning radius, roll, etc.)
+- `path_planner/visualize.py`: Static 3D plotting (`plot_3d_scene`) and simulation (`animate_simulation`).
+- `path_planner/utils.py`: Geometry/kinematics utilities (distance, angles, turning radius, roll, etc.)
+- `path_planner/local_planner/`: Local planners for dynamic replanning
+  - `apf.py`: Artificial Potential Field (3D) reactive planner
+  - `d_star_lite.py`: Simplified D* Lite-style grid replanner (A*-based)
 - `requirements.txt`: Dependencies (numpy, matplotlib, scipy).
 - `log.txt`: Summary log of the last run (written automatically).
 - `simulation.gif`: Example simulation output.
@@ -97,6 +100,21 @@ python run.py --params examples/example_params.json --global_algorithm "a*" --vi
 ```bash
 python run.py --params examples/example_params.json --global_algorithm "lazytheta*" --visualization_mode simulation --simulation_speed_override 120
 ```
+
+Dynamic Simulation and Local Replanning
+
+- Enable dynamic mode and set sensing range in your params JSON:
+  - `"dynamic_mode": "on"`
+  - `"dynamic_sensing_range": 3000.0`
+  - `"dynamic_obstacles"`: list of obstacles that appear during the sim.
+    Each item can be `{ "time": spawn_time_s, "data": [ox,oy,oz0,radius,height] }` (cylinder)
+    or `{ "time": t, "data": [xmin,ymin,zmin,xmax,ymax,zmax] }` (AABB).
+
+- Optional local planner when a new obstacle appears and the remaining path collides:
+  - `"local_algorithm": "apf"` uses a 3D Artificial Potential Field.
+  - `"local_algorithm": "dstar_lite"` uses a simplified grid-based replanner.
+  - If empty/omitted, the selected global planner is used for replanning.
+
 
 Parameter Reference (selected)
 

@@ -14,6 +14,7 @@ from path_planner.utils import (
     euclid, heading_xy, pitch_angle, angle_diff,
     required_turning_radius_chord, roll_from_turning_radius
 )
+from path_planner.graphs.prm import segment_in_obstacle
 
 
 def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal, show_plot=False, params=None, graph_type="PRM", astar_path=None, theta_path=None, lazy_theta_path=None, theta_smooth_path=None, lazy_theta_smooth_path=None, dijkstra_path=None, dijkstra_smooth_path=None):
@@ -562,5 +563,227 @@ def animate_simulation(bounds, obstacles, samples,
                 for i in range(len(positions)):
                     update(i)
                     plt.savefig(f"{outdir}/frame_{i:04d}.png", dpi=120)
+                print(f'Simulation frames saved to {outdir}/')
+        plt.close()
+
+
+def animate_dynamic_simulation(bounds, obstacles, samples,
+                               path: Optional[List[Tuple[float, float, float]]],
+                               speed: float,
+                               dt: float,
+                               show_plot: bool,
+                               params=None,
+                               graph_type: str = "Graph",
+                               algo_label: str = "Path",
+                               playback_speed: float = 1.0,
+                               agent_type: str = "uav",
+                               uav_scale: float = 200.0,
+                               algo_nodes: Optional[List[Tuple[float, float, float]]] = None,
+                               nodes_label: Optional[str] = None,
+                               dynamic_cfg: Optional[dict] = None,
+                               replan_cb=None):
+    """
+    Dynamic version of the simulation which can spawn new obstacles and trigger
+    replanning using a callback when the remaining path intersects any newly
+    perceived obstacle within the sensing range.
+
+    replan_cb: callable(pos_xyz_tuple, yaw_deg, active_obstacles) -> (new_path, new_nodes)
+    """
+    if path is None:
+        print("Dynamic simulation: path yok.")
+        return
+    try:
+        if hasattr(path, 'shape'):
+            path = [tuple(map(float, p)) for p in np.asarray(path)]
+    except Exception:
+        pass
+    if len(path) < 2:
+        print("Dynamic simulation: path yok veya cok kisa.")
+        return
+
+    # Configuration
+    dyn = dynamic_cfg or {}
+    sense = float(dyn.get('sensing_range') or dyn.get('range') or 3000.0)
+    spawns = []
+    for it in (dyn.get('obstacles') or []):
+        if isinstance(it, dict):
+            data = it.get('data') or it.get('shape') or []
+            t = float(it.get('time') or it.get('spawn_time') or 0.0)
+        else:
+            data = it
+            t = float(dyn.get('default_spawn_time') or 0.0)
+        try:
+            arr = np.asarray(data, dtype=float).reshape(-1)
+            spawns.append({"data": arr.tolist(), "time": t, "spawned": False})
+        except Exception:
+            continue
+
+    # Helper: obstacle 'center' for range check
+    def _obs_center(arr):
+        arr = np.asarray(arr, dtype=float).reshape(-1)
+        if arr.size >= 6:
+            xmin, ymin, zmin, xmax, ymax, zmax = arr[:6]
+            return np.array([(xmin+xmax)/2.0, (ymin+ymax)/2.0, (zmin+zmax)/2.0])
+        elif arr.size >= 5:
+            ox, oy, oz0, r, h = arr[:5]
+            return np.array([ox, oy, oz0 + 0.5*h])
+        else:
+            return np.array([0.0,0.0,0.0])
+
+    # Active obstacles list begins with baseline ones
+    active_obstacles = [list(np.asarray(o).reshape(-1)) for o in (obstacles or [])]
+
+    # Initial path + nodes
+    path_pts = [tuple(map(float, p)) for p in path]
+    nodes_pts = list(algo_nodes) if algo_nodes is not None else list(path_pts)
+
+    # Build figure
+    fig = plt.figure(figsize=(12, 8))
+    ax = fig.add_subplot(111, projection='3d')
+    # Samples cloud
+    if samples:
+        pts = np.array(samples)
+        if pts.size:
+            ax.scatter(pts[:, 0], pts[:, 1], pts[:, 2], s=6, alpha=0.15, color='red', label='Samples')
+
+    # Artists for obstacles; draw baseline
+    def _draw_obs(ax, obs):
+        arr = np.asarray(obs, dtype=float).reshape(-1)
+        if arr.size >= 6:
+            _draw_box(ax, float(arr[0]), float(arr[1]), float(arr[2]), float(arr[3]), float(arr[4]), float(arr[5]), color='gray', alpha=0.35)
+        elif arr.size >= 5:
+            ox, oy, oz0, radius, height = [float(v) for v in arr[:5]]
+            _draw_cylinder_wireframe(ax, ox, oy, oz0, radius, oz0 + height, color="#444444", alpha=0.25, res=24)
+
+    for obs in active_obstacles:
+        _draw_obs(ax, obs)
+
+    # Path line and node markers
+    p = np.array(path_pts)
+    path_line, = ax.plot(p[:,0], p[:,1], p[:,2], '-', linewidth=2.0, color='green', label=f'{algo_label} path')
+    node_scatter = None
+    if nodes_pts:
+        npn = np.array(nodes_pts)
+        node_scatter = ax.scatter(npn[:,0], npn[:,1], npn[:,2], s=25, alpha=0.9, color='black', edgecolors='darkgray', linewidth=0.5, marker='o', label=(nodes_label or f'{algo_label} nodes'))
+
+    # Agent + heading
+    agent_line, = ax.plot([], [], [], 'o', color='blue', markersize=6, label='UAV')
+    head_line, = ax.plot([], [], [], '-', color='navy', linewidth=1.8, label='Heading')
+
+    # Bounds, labels
+    ax.set_xlim(bounds[0]); ax.set_ylim(bounds[1]); ax.set_zlim(bounds[2])
+    ax.set_xlabel('X (m)'); ax.set_ylabel('Y (m)'); ax.set_zlabel('Z (m)')
+    title = f"UAV Simulation: {graph_type} + {algo_label}"
+    ax.set_title(title)
+    ax.legend(loc='upper left')
+
+    # Resampler state and dynamic vars
+    positions, yaw_deg, pitch_deg, roll_deg, times = _resample_path_by_speed(path_pts, speed, dt)
+    step = 0
+
+    # Info box
+    info = ax.text2D(0.01, 0.02, "", transform=ax.transAxes, fontsize=10, family='monospace',
+                     bbox=dict(boxstyle='round,pad=0.5', facecolor='white', alpha=0.8))
+
+    def _path_hits_any_obstacle(path_xyz, obs_list):
+        if not path_xyz or not obs_list:
+            return False
+        arr = np.asarray(path_xyz, dtype=float)
+        for i in range(len(arr)-1):
+            a, b = arr[i], arr[i+1]
+            if segment_in_obstacle(a, b, obs_list):
+                return True
+        return False
+
+    def update(_frame):
+        nonlocal step, positions, yaw_deg, pitch_deg, roll_deg, times, path_pts, nodes_pts
+
+        if step >= len(positions):
+            # stop
+            try:
+                ani.event_source.stop()
+            except Exception:
+                pass
+            return agent_line, head_line, info
+
+        x, y, z = positions[step]
+        agent_line.set_data([x], [y]); agent_line.set_3d_properties([z])
+
+        j = min(step + 1, len(positions) - 1)
+        dx = positions[j][0] - x; dy = positions[j][1] - y; dz = positions[j][2] - z
+        norm = max(1e-6, float(np.linalg.norm([dx, dy, dz])))
+        scale = 200.0
+        hx, hy, hz = x + scale * dx / norm, y + scale * dy / norm, z + scale * dz / norm
+        head_line.set_data([x, hx], [y, hy]); head_line.set_3d_properties([z, hz])
+
+        # Spawn obstacles entering sensing range at current time
+        tnow = times[step]
+        cur = np.array([x, y, z])
+        spawned_any = False
+        for it in spawns:
+            if it.get('spawned'):
+                continue
+            if tnow + 1e-9 >= float(it['time']):
+                cen = _obs_center(it['data'])
+                if np.linalg.norm(cur - cen) <= sense + 1e-6:
+                    active_obstacles.append(list(np.asarray(it['data']).reshape(-1)))
+                    _draw_obs(ax, it['data'])
+                    it['spawned'] = True
+                    spawned_any = True
+
+        # If new obstacles came into view, and the remaining path collides -> replan
+        need_replan = False
+        if spawned_any:
+            # remainder from current step
+            rem = [tuple(p) for p in positions[step:]]
+            need_replan = _path_hits_any_obstacle(rem, active_obstacles)
+
+        if need_replan and callable(replan_cb):
+            new_path, new_nodes = replan_cb((float(x), float(y), float(z)), float(yaw_deg[step] if step < len(yaw_deg) else 0.0), active_obstacles)
+            if new_path is not None and len(new_path) >= 2:
+                path_pts = [tuple(map(float, p)) for p in new_path]
+                nodes_pts = list(new_nodes) if new_nodes is not None else list(path_pts)
+                # Update artists
+                P = np.asarray(path_pts)
+                path_line.set_data(P[:,0], P[:,1]); path_line.set_3d_properties(P[:,2])
+                if node_scatter is not None:
+                    node_scatter.remove()
+                node_scatter = ax.scatter(P[:,0], P[:,1], P[:,2], s=25, alpha=0.9, color='black', edgecolors='darkgray', linewidth=0.5, marker='o', label=(nodes_label or f'{algo_label} nodes'))
+                # Resample from current pose
+                positions, yaw_deg, pitch_deg, roll_deg, times = _resample_path_by_speed(path_pts, speed, dt)
+                step = 0
+
+        info_str = (
+            f"t={tnow:5.2f}s  v={speed:.1f} m/s\n"
+            f"yaw={yaw_deg[step] if step < len(yaw_deg) else 0.0:6.1f}°  pitch={pitch_deg[step] if step < len(pitch_deg) else 0.0:5.1f}°  roll={roll_deg[step] if step < len(roll_deg) else 0.0:5.1f}°"
+        )
+        info.set_text(info_str)
+        step += 1
+        return agent_line, head_line, info
+
+    interval_ms = max(10, int((dt * 1000.0) / max(1e-6, float(playback_speed))))
+    ani = FuncAnimation(fig, update, frames=range(10**9), interval=interval_ms, blit=False)
+
+    if show_plot:
+        plt.show()
+    else:
+        try:
+            from matplotlib.animation import PillowWriter
+            fps = max(1, int(round((1.0 / max(1e-3, dt)) * max(1e-6, float(playback_speed)))))
+            ani.save('simulation.gif', writer=PillowWriter(fps=fps))
+            print('Simulation saved to simulation.gif')
+        except Exception as e:
+            print('GIF save failed, fallback to MP4 or PNG frames:', e)
+            try:
+                ani.save('simulation.mp4', writer='ffmpeg', fps=max(1, int(round(1.0 / max(1e-3, dt)))))
+                print('Simulation saved to simulation.mp4')
+            except Exception as e2:
+                import os
+                outdir = 'sim_frames'
+                os.makedirs(outdir, exist_ok=True)
+                # best-effort fixed frame dump
+                for _ in range(min(1000, len(positions))):
+                    update(0)
+                    plt.savefig(f"{outdir}/frame_{_ :04d}.png", dpi=120)
                 print(f'Simulation frames saved to {outdir}/')
         plt.close()

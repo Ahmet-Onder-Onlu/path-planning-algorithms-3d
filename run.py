@@ -24,6 +24,7 @@ from path_planner.curves.bezier import bezier_smooth
 from path_planner.curves.dubins import dubins_smooth
 from path_planner.curves.euler_spiral import euler_spiral_smooth
 from path_planner.visualize import plot_3d_scene
+from path_planner.local_planner import plan_local_path
 from path_planner.utils import path_length
 
 def parse_args():
@@ -137,6 +138,10 @@ def load_params(args):
         "prm_obstacle_sigma_scale": cfg.get("prm_obstacle_sigma_scale"),
         # Octree optional flags (pass-through)
         "octree_obs": cfg.get("octree_obs"),
+        # Dynamic environment parameters (optional)
+        "dynamic_mode": cfg.get("dynamic_mode"),
+        "dynamic_sensing_range": cfg.get("dynamic_sensing_range"),
+        "dynamic_obstacles": cfg.get("dynamic_obstacles"),
     }
 
     # Validation: ensure required keys exist
@@ -543,7 +548,7 @@ def main():
                     selected_name, selected_path = pick(nm, raw, sm)
 
             if selected_path is not None and len(selected_path) >= 2:
-                from path_planner.visualize import animate_simulation
+                from path_planner.visualize import animate_simulation, animate_dynamic_simulation
                 dt = float(cfg.get("simulation_dt") or 0.1)
                 playback = float(cfg.get("simulation_playback_speed") or 1.0)
                 sim_speed = float(cfg.get("simulation_speed_override") or cfg["speed"])
@@ -557,19 +562,183 @@ def main():
                     "Dijkstra": d_path,
                 }
                 nodes_for_overlay = raw_nodes_map.get(selected_name)
-                animate_simulation(
-                    bounds, obstacles, samples,
-                    path=selected_path,
-                    speed=sim_speed,
-                    dt=dt,
-                    show_plot=cfg["show_plot"],
-                    params=cfg, graph_type=graph_type, algo_label=selected_name or "Path",
-                    playback_speed=playback,
-                    agent_type=agent_kind,
-                    uav_scale=uav_scale,
-                    algo_nodes=nodes_for_overlay,
-                    nodes_label=(f"{selected_name} nodes" if selected_name else "nodes")
-                )
+                # Dynamic mode? prepare replanner callback
+                dyn_mode = str(cfg.get("dynamic_mode") or "off").lower()
+                if dyn_mode in ("on", "dynamic", "true", "yes"):
+                    sensing = float(cfg.get("dynamic_sensing_range") or 3000.0)
+
+                    def _replan_cb(cur_pos, cur_yaw_deg, active_obs):
+                        # rebuild graph if needed and run the selected global planner
+                        nonlocal samples, graph_type
+                        nonlocal opt_alg
+                        # 1) If a local planner is requested, try it first (APF / D* Lite)
+                        local_alg = (cfg.get("local_algorithm") or "").strip()
+                        if local_alg:
+                            try:
+                                lp_path, lp_nodes = plan_local_path(local_alg, cur_pos, tuple(cfg["goal"]), bounds, active_obs, cfg)
+                                if lp_path is not None and len(lp_path) >= 2:
+                                    # Optionally smooth the local path too
+                                    final_path = lp_path
+                                    new_raw_path = lp_path
+                                    if use_smooth and (cfg.get("curve_smoothing") or "").strip():
+                                        curve_alg = (cfg.get("curve_smoothing") or "").lower()
+                                        num_pts = int(cfg.get("curve_num_pts") or 200)
+                                        try:
+                                            if curve_alg in ["b_spline", "bspline", "b-spline"]:
+                                                degree = int(cfg.get("b_spline_degree") or 3)
+                                                final_path = bspline_smooth(
+                                                    np.array(lp_path), degree=degree, num_pts=num_pts,
+                                                    r_min=cfg["r_min"], speed=cfg["speed"],
+                                                    max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                    start_yaw_deg=cur_yaw_deg
+                                                )
+                                            elif curve_alg in ["bezier", "bǸzier", "catmullrom", "catmull-rom"]:
+                                                tension = float(cfg.get("bezier_tension") or 0.0)
+                                                final_path = bezier_smooth(
+                                                    np.array(lp_path), num_pts=num_pts, tension=tension,
+                                                    r_min=cfg["r_min"], speed=cfg["speed"],
+                                                    max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                    start_yaw_deg=cur_yaw_deg
+                                                )
+                                            elif curve_alg in ["dubins", "dubins_like", "fillet"]:
+                                                arc_samp = int(cfg.get("dubins_arc_samples") or 10)
+                                                final_path = dubins_smooth(
+                                                    np.array(lp_path), num_pts=num_pts,
+                                                    r_min=cfg["r_min"], speed=cfg["speed"],
+                                                    max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                    start_yaw_deg=cur_yaw_deg, arc_samples_per_90deg=arc_samp
+                                                )
+                                            elif curve_alg in ["euler_spiral", "clothoid", "eulerspiral"]:
+                                                ewin = float(cfg.get("euler_window") or 400.0)
+                                                eco = int(cfg.get("euler_samples_per_corner") or 40)
+                                                final_path = euler_spiral_smooth(
+                                                    np.array(lp_path), num_pts=num_pts,
+                                                    euler_window=ewin, samples_per_corner=eco,
+                                                    r_min=cfg["r_min"], speed=cfg["speed"],
+                                                    max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                    start_yaw_deg=cur_yaw_deg
+                                                )
+                                        except Exception:
+                                            pass
+                                    return final_path, new_raw_path
+                            except Exception:
+                                pass
+                        # 2) Fallback to global replanning (A*/Theta*/Lazy-Theta*/Dijkstra)
+                        # Build graph according to optimization algorithm
+                        new_samples, new_graph, new_graph_type = samples, None, graph_type
+                        if opt_alg == "prm":
+                            # reuse existing samples; rebuild edges wrt active_obs
+                            new_graph = build_prm(new_samples, k=int(cfg["k"]), obstacles=active_obs)
+                            new_graph_type = "PRM-dyn"
+                        elif opt_alg == "octree":
+                            new_samples, new_graph = build_octree_graph(
+                                bounds=bounds, obstacles=active_obs, start=cur_pos, goal=cfg["goal"],
+                                k=int(cfg["k"]), max_depth=int(cfg["octree_max_depth"]), min_size=float(cfg["octree_min_size"]))
+                            new_graph_type = "Octree-dyn"
+                        else:
+                            new_samples, new_graph = build_grid(bounds, resolution=(20,20,5), obstacles=active_obs)
+                            new_graph_type = "Grid-dyn"
+
+                        # pick algorithm
+                        def _run_global(name):
+                            if name == "A*":
+                                return astar_search(new_graph, new_samples,
+                                                    start=np.array(cur_pos), goal=np.array(cfg["goal"]),
+                                                    r_min=cfg["r_min"], speed=cfg["speed"],
+                                                    max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                    obstacles=active_obs, start_yaw_deg=cur_yaw_deg)
+                            if name == "Theta*":
+                                return theta_star_search(new_graph, new_samples,
+                                                         start=np.array(cur_pos), goal=np.array(cfg["goal"]),
+                                                         r_min=cfg["r_min"], speed=cfg["speed"],
+                                                         max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                         obstacles=active_obs, start_yaw_deg=cur_yaw_deg,
+                                                         use_cone=bool(cfg.get("theta_use_cone")),
+                                                         cone_deg=float(cfg.get("theta_cone_deg")),
+                                                         max_los_dist=cfg.get("theta_max_los_dist"))
+                            if name == "LazyTheta*":
+                                return lazy_theta_star_search(new_graph, new_samples,
+                                                             start=np.array(cur_pos), goal=np.array(cfg["goal"]),
+                                                             r_min=cfg["r_min"], speed=cfg["speed"] ,
+                                                             max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                             obstacles=active_obs, start_yaw_deg=cur_yaw_deg,
+                                                             use_cone=bool(cfg.get("lazy_theta_use_cone")),
+                                                             cone_deg=float(cfg.get("lazy_theta_cone_deg")),
+                                                             max_los_dist=cfg.get("lazy_theta_max_los_dist"))
+                            if name == "Dijkstra":
+                                return dijkstra_search(new_graph, new_samples,
+                                                       start=np.array(cur_pos), goal=np.array(cfg["goal"]),
+                                                       r_min=cfg["r_min"], speed=cfg["speed"],
+                                                       max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                       obstacles=active_obs, start_yaw_deg=cur_yaw_deg)
+                            return None, {"time": 0.0, "expanded": 0}
+
+                        new_raw_path, _ = _run_global(selected_name or "A*")
+                        if new_raw_path is None or len(new_raw_path) < 2:
+                            return None, None
+                        # Optional smoothing for display
+                        final_path = new_raw_path
+                        if use_smooth and (cfg.get("curve_smoothing") or "").strip():
+                            curve_alg = (cfg.get("curve_smoothing") or "").lower()
+                            num_pts = int(cfg.get("curve_num_pts") or 200)
+                            try:
+                                if curve_alg in ["b_spline", "bspline", "b-spline"]:
+                                    degree = int(cfg.get("b_spline_degree") or 3)
+                                    final_path = bspline_smooth(np.array(new_raw_path), degree=degree, num_pts=num_pts,
+                                                                r_min=cfg["r_min"], speed=cfg["speed"],
+                                                                max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                                start_yaw_deg=cur_yaw_deg)
+                                elif curve_alg in ["bezier", "catmullrom", "catmull-rom"]:
+                                    tension = float(cfg.get("bezier_tension") or 0.0)
+                                    final_path = bezier_smooth(np.array(new_raw_path), num_pts=num_pts, tension=tension,
+                                                               r_min=cfg["r_min"], speed=cfg["speed"],
+                                                               max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                               start_yaw_deg=cur_yaw_deg)
+                                elif curve_alg in ["dubins", "dubins_like", "fillet"]:
+                                    arc_samp = int(cfg.get("dubins_arc_samples") or 10)
+                                    final_path = dubins_smooth(np.array(new_raw_path), num_pts=num_pts,
+                                                               r_min=cfg["r_min"], speed=cfg["speed"],
+                                                               max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                               start_yaw_deg=cur_yaw_deg, arc_samples_per_90deg=arc_samp)
+                                elif curve_alg in ["euler_spiral", "clothoid", "eulerspiral"]:
+                                    ewin = float(cfg.get("euler_window") or 400.0)
+                                    eco = int(cfg.get("euler_samples_per_corner") or 40)
+                                    final_path = euler_spiral_smooth(np.array(new_raw_path), num_pts=num_pts,
+                                                                     euler_window=ewin, samples_per_corner=eco,
+                                                                     r_min=cfg["r_min"], speed=cfg["speed"],
+                                                                     max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                                     start_yaw_deg=cur_yaw_deg)
+                            except Exception:
+                                pass
+                        return final_path, new_raw_path
+
+                    dynamic_cfg = {
+                        "sensing_range": sensing,
+                        "obstacles": cfg.get("dynamic_obstacles") or []
+                    }
+                    animate_dynamic_simulation(
+                        bounds, obstacles, samples,
+                        path=selected_path,
+                        speed=sim_speed, dt=dt, show_plot=cfg["show_plot"], params=cfg,
+                        graph_type=graph_type, algo_label=selected_name or "Path",
+                        playback_speed=playback, agent_type=agent_kind, uav_scale=uav_scale,
+                        algo_nodes=nodes_for_overlay, nodes_label=(f"{selected_name} nodes" if selected_name else "nodes"),
+                        dynamic_cfg=dynamic_cfg, replan_cb=_replan_cb
+                    )
+                else:
+                    animate_simulation(
+                        bounds, obstacles, samples,
+                        path=selected_path,
+                        speed=sim_speed,
+                        dt=dt,
+                        show_plot=cfg["show_plot"],
+                        params=cfg, graph_type=graph_type, algo_label=selected_name or "Path",
+                        playback_speed=playback,
+                        agent_type=agent_kind,
+                        uav_scale=uav_scale,
+                        algo_nodes=nodes_for_overlay,
+                        nodes_label=(f"{selected_name} nodes" if selected_name else "nodes")
+                    )
             else:
                 print("Simülasyon için uygun yol bulunamadı; statik görselleştirme kullanılıyor.")
                 plot_3d_scene(

@@ -28,13 +28,13 @@
   "dubins_arc_samples": null,
   "euler_window": null,
   "euler_samples_per_corner": null,
-  "local_algorithm": "",
+  "local_algorithm": "APF",
   "theta_use_cone": true,
   "theta_cone_deg": 90.0,
-  "theta_max_los_dist": 1000.0,
+  "theta_max_los_dist": 3000.0,
   "lazy_theta_use_cone": true,
   "lazy_theta_cone_deg": 90.0,
-  "lazy_theta_max_los_dist": 1000.0,
+  "lazy_theta_max_los_dist": 3000.0,
   "octree_max_depth": 128,
   "octree_min_size": 10.0,
   "visualization_mode": "simulation",
@@ -42,9 +42,14 @@
   "simulation_algorithm": "auto",
   "simulation_use_smooth": true,
   "simulation_playback_speed": 4.0,
-  "simulation_speed_override": 70.0,
+  "simulation_speed_override": 1000.0,
   "simulation_agent": "uav",
   "simulation_uav_scale": 220.0,
+  "dynamic_mode": "on",
+  "dynamic_sensing_range": 3000.0,
+  "dynamic_obstacles": [
+    { "time": 5.0, "data": [8500.0, 6600.0, 0.0, 200.0, 3300.0] }
+  ],
 "obstacles": [
 
   [
@@ -67,20 +72,6 @@
     0.0,
     400.0,
     3100.0
-  ],
-  [
-    8000.0,
-    6600.0,
-    0.0,
-    100.0,
-    3200.0
-  ],
-  [
-    8500.0,
-    6500.0,
-    0.0,
-    200.0,
-    3300.0
   ]
 ],
   "prm_sampling_mode": "gaussian",
