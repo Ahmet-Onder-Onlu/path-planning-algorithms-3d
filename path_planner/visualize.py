@@ -43,12 +43,10 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
             ax.scatter(pts[:, 0], pts[:, 1], pts[:, 2], 
                       s=6, alpha=0.3, color='red', label='PRM samples')
 
-    # Highlight PRM path points in black
-    if raw_path:
-        rp = np.array(raw_path)
-        ax.scatter(rp[:, 0], rp[:, 1], rp[:, 2], 
-                   s=25, alpha=0.9, color='black', label='PRM path points', 
-                   edgecolors='darkgray', linewidth=0.5, marker='o')
+    # NOTE: We do NOT scatter raw_path points here to avoid confusion
+    # with algorithm-selected nodes. Raw path is visualized as an orange
+    # line below, while A*/Theta*/LazyTheta* selected nodes are shown as
+    # black markers in their dedicated sections.
 
     # Show points selected by A* (in dark color)
     if astar_path:
@@ -355,7 +353,9 @@ def animate_simulation(bounds, obstacles, samples,
                        algo_label: str = "Path",
                        playback_speed: float = 1.0,
                        agent_type: str = "uav",
-                       uav_scale: float = 200.0):
+                       uav_scale: float = 200.0,
+                       algo_nodes: Optional[List[Tuple[float, float, float]]] = None,
+                       nodes_label: Optional[str] = None):
     """
     Animate following the path at constant speed using Matplotlib.
     Saves to simulation.gif if show_plot is False.
@@ -417,6 +417,18 @@ def animate_simulation(bounds, obstacles, samples,
     # Full path (final path in green)
     p = np.array(path)
     ax.plot(p[:, 0], p[:, 1], p[:, 2], '-', linewidth=1.8, color='green', label=f'{algo_label} path')
+
+    # Overlay algorithm's raw nodes as black markers (to match requested look)
+    if algo_nodes is not None:
+        try:
+            ap = np.asarray(algo_nodes)
+            if ap.size:
+                ax.scatter(ap[:, 0], ap[:, 1], ap[:, 2],
+                           s=25, alpha=0.9, color='black',
+                           edgecolors='darkgray', linewidth=0.5, marker='o',
+                           label=(nodes_label or f'{algo_label} nodes'))
+        except Exception:
+            pass
 
     # Agent marker and heading line
     agent_line, = ax.plot([], [], [], 'o', color='blue', markersize=6, label='UAV')

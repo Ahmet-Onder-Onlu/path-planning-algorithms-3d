@@ -31,6 +31,13 @@ def parse_args():
     p = argparse.ArgumentParser(description="UAV path planning system")
     p.add_argument("--params", type=str, default="examples/example_params.json",
                    help="Path to parameter JSON file")
+    # Environment save/load
+    p.add_argument("--create_env", action="store_true",
+                   help="Save current environment (graph, samples, bounds, obstacles, start, goal) to --env_dir")
+    p.add_argument("--use_env", action="store_true",
+                   help="Load environment from --env_dir and skip graph generation")
+    p.add_argument("--env_dir", type=str, default="env_save",
+                   help="Directory to save/load environment .npy files")
     # CLI overrides are optional; if not provided, all parameters MUST exist in JSON.
     p.add_argument("--num_samples", type=int, help="Number of PRM samples (override JSON)")
     p.add_argument("--k", type=int, help="Number of KNN connections (override JSON)")
@@ -153,6 +160,111 @@ def load_params(args):
         raise ValueError(f"Eksik parametreler JSON'da bulunuyor: {', '.join(sorted(set(missing)))}")
     return merged
 
+
+def _ensure_dir(d):
+    try:
+        os.makedirs(d, exist_ok=True)
+    except Exception:
+        pass
+
+
+def save_environment(env_dir, bounds, obstacles, samples, graph, graph_type, start, goal, params_path):
+    """Persist the current environment to disk as .npy files.
+
+    Files written (matching the requested layout):
+      - samples.npy       : (N,3) float array
+      - adj.npy           : adjacency dict saved via numpy (pickle)
+      - bounds.npy        : (3,2) float array
+      - obstacles.npy     : list-like saved via numpy (pickle)
+      - start.npy         : (3,) float array
+      - goal.npy          : (3,) float array
+      - graph_type.npy    : string scalar
+      - params.json       : copy of the params file for provenance
+    """
+    _ensure_dir(env_dir)
+    # Samples
+    try:
+        if samples is None:
+            samples = []
+        np.save(os.path.join(env_dir, "samples.npy"), np.asarray(list(samples), dtype=float))
+    except Exception:
+        # Fall back to object save
+        np.save(os.path.join(env_dir, "samples.npy"), np.asarray(list(samples), dtype=object), allow_pickle=True)
+
+    # Adjacency as a Python dict (pickle allowed)
+    np.save(os.path.join(env_dir, "adj.npy"), np.array(graph, dtype=object), allow_pickle=True)
+
+    # Bounds / start / goal
+    np.save(os.path.join(env_dir, "bounds.npy"), np.asarray(bounds, dtype=float))
+    np.save(os.path.join(env_dir, "start.npy"), np.asarray(start, dtype=float))
+    np.save(os.path.join(env_dir, "goal.npy"), np.asarray(goal, dtype=float))
+
+    # Obstacles may be heterogeneous; save with pickle
+    np.save(os.path.join(env_dir, "obstacles.npy"), np.array(obstacles, dtype=object), allow_pickle=True)
+
+    # Graph type (string)
+    np.save(os.path.join(env_dir, "graph_type.npy"), np.array(graph_type))
+
+    # Copy params JSON for provenance
+    try:
+        if params_path and os.path.exists(params_path):
+            import shutil
+            shutil.copyfile(params_path, os.path.join(env_dir, "params.json"))
+    except Exception:
+        pass
+
+
+def load_environment(env_dir):
+    """Load environment saved by save_environment(). Returns a dict."""
+    def p(name):
+        return os.path.join(env_dir, name)
+
+    if not os.path.isdir(env_dir):
+        raise FileNotFoundError(f"Env directory not found: {env_dir}")
+
+    bounds = np.load(p("bounds.npy"))
+    start = np.load(p("start.npy"))
+    goal = np.load(p("goal.npy"))
+    graph_type_arr = np.load(p("graph_type.npy"), allow_pickle=True)
+    graph_type = str(getattr(graph_type_arr, "item", lambda: graph_type_arr)()) if hasattr(graph_type_arr, "item") else str(graph_type_arr)
+
+    # Load obstacles and adjacency as pickled numpy objects
+    obstacles = np.load(p("obstacles.npy"), allow_pickle=True)
+    # Normalize obstacles to a plain Python list of lists
+    try:
+        obstacles = obstacles.tolist()
+    except Exception:
+        obstacles = list(obstacles)
+
+    # Samples
+    samples = np.load(p("samples.npy"), allow_pickle=True)
+    try:
+        samples = samples.astype(float).tolist()
+    except Exception:
+        samples = samples.tolist()
+
+    # Adjacency dict
+    adj_obj = np.load(p("adj.npy"), allow_pickle=True)
+    adj = adj_obj.item() if hasattr(adj_obj, "item") else dict(adj_obj)
+    # Ensure canonical dict[int, List[int]]
+    canon = {}
+    for k, v in adj.items():
+        try:
+            ki = int(k)
+        except Exception:
+            ki = k
+        canon[ki] = [int(x) for x in list(v)]
+
+    return {
+        "bounds": np.asarray(bounds, dtype=float),
+        "obstacles": obstacles,
+        "samples": samples,
+        "graph": canon,
+        "graph_type": graph_type,
+        "start": np.asarray(start, dtype=float).tolist(),
+        "goal": np.asarray(goal, dtype=float).tolist(),
+    }
+
 def main():
     """Main function - orchestrates the path planning pipeline"""
     args = parse_args()
@@ -163,15 +275,29 @@ def main():
     bounds = np.array([[0, 10000], [0, 10000], [00, 5000]])
     obstacles = cfg.get("obstacles") or []
 
+    # Optionally load an existing environment and bypass graph generation
+    if getattr(args, "use_env", False):
+        env = load_environment(args.env_dir)
+        bounds = env["bounds"]
+        obstacles = env["obstacles"]
+        samples = env["samples"]
+        graph = env["graph"]
+        graph_type = env["graph_type"]
+        # Override start/goal from environment
+        cfg["start"] = env["start"]
+        cfg["goal"] = env["goal"]
+    else:
+        samples, graph, graph_type = None, None, None
+
     # Graph construction
-    samples, graph, graph_type = None, None, None
     t0 = time.perf_counter()
 
     # Normalize optimization algorithm; treat any prm-biased variant as PRM (full-map)
     opt_alg = (cfg["optimization_algorithm"] or "").lower().replace(" ", "").replace("_", "")
-    if opt_alg in ["prm-biased", "prmbiased", "prmcorridor", "biasedprm"]:
-        opt_alg = "prm"
-    if opt_alg == "prm":
+    if not getattr(args, "use_env", False):
+        if opt_alg in ["prm-biased", "prmbiased", "prmcorridor", "biasedprm"]:
+            opt_alg = "prm"
+    if (not getattr(args, "use_env", False)) and opt_alg == "prm":
         # PRM sampling mode: 'uniform' (default) or 'gaussian' (obstacle-centered)
         mode = (cfg.get("prm_sampling_mode") or "").lower().strip()
         # Backward-compat: if boolean bias flag provided, map to gaussian
@@ -192,7 +318,7 @@ def main():
 
         graph = build_prm(samples, k=int(cfg["k"]), obstacles=obstacles)
     # Note: 'prm-biased' is deprecated; it maps to uniform PRM over full bounds
-    elif opt_alg == "octree":
+    elif (not getattr(args, "use_env", False)) and opt_alg == "octree":
         # Octree-based waypoint graph built inside start-goal corridor AABB
         samples, graph = build_octree_graph(
             bounds=bounds,
@@ -204,12 +330,30 @@ def main():
             min_size=float(cfg["octree_min_size"]) 
         )
         graph_type = "Octree"
-    elif opt_alg == "none":
+    elif (not getattr(args, "use_env", False)) and opt_alg == "none":
         # Grid-based graph
         samples, graph = build_grid(bounds, resolution=(20, 20, 5), obstacles=obstacles)
         graph_type = "Grid"
     
     t_graph = time.perf_counter() - t0
+
+    # If requested, persist the environment for reuse
+    if getattr(args, "create_env", False):
+        try:
+            save_environment(
+                env_dir=args.env_dir,
+                bounds=bounds,
+                obstacles=obstacles,
+                samples=samples or [],
+                graph=graph or {},
+                graph_type=graph_type or (opt_alg.upper() if opt_alg else "Graph"),
+                start=cfg["start"],
+                goal=cfg["goal"],
+                params_path=args.params,
+            )
+            print(f"Environment saved to {args.env_dir}")
+        except Exception as e:
+            print(f"Environment save failed: {e}")
 
     # Algorithm selection
     sel = cfg["global_algorithm"].lower()
@@ -405,6 +549,14 @@ def main():
                 sim_speed = float(cfg.get("simulation_speed_override") or cfg["speed"])
                 agent_kind = (cfg.get("simulation_agent") or "uav").lower()
                 uav_scale = float(cfg.get("simulation_uav_scale") or 200.0)
+                # Always overlay the raw nodes of the selected global algorithm
+                raw_nodes_map = {
+                    "A*": a_path,
+                    "Theta*": t_path,
+                    "LazyTheta*": lt_path,
+                    "Dijkstra": d_path,
+                }
+                nodes_for_overlay = raw_nodes_map.get(selected_name)
                 animate_simulation(
                     bounds, obstacles, samples,
                     path=selected_path,
@@ -414,7 +566,9 @@ def main():
                     params=cfg, graph_type=graph_type, algo_label=selected_name or "Path",
                     playback_speed=playback,
                     agent_type=agent_kind,
-                    uav_scale=uav_scale
+                    uav_scale=uav_scale,
+                    algo_nodes=nodes_for_overlay,
+                    nodes_label=(f"{selected_name} nodes" if selected_name else "nodes")
                 )
             else:
                 print("Simülasyon için uygun yol bulunamadı; statik görselleştirme kullanılıyor.")
