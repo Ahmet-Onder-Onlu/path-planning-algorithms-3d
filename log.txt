@@ -76,7 +76,7 @@ Parametreler: {
   "prm_obstacle_sigma_scale": 1.0,
   "octree_obs": false,
   "dynamic_mode": "on",
-  "dynamic_sensing_range": 3000.0,
+  "dynamic_sensing_range": 7000.0,
   "dynamic_obstacles": [
     {
       "time": 5.0,
@@ -84,24 +84,24 @@ Parametreler: {
         8500.0,
         6600.0,
         0.0,
-        400.0,
+        600.0,
         3300.0
       ]
     }
   ]
 }
 
-Graf olusturma suresi: 2.813s
+Graf olusturma suresi: 2.822s
 Secilen algoritma: Theta*
 Optimizasyon algoritmasi: prm
 Egri yumusatma: b_spline
 Lokal algoritma: APF
 
 -- Theta* --
-Arama suresi: 1.700s
-Genisletilen dugum sayisi: 1101
-Ham yol uzunlugu: 11508.51 m
-Yumusatilmis yol uzunlugu: 11546.28 m
+Arama suresi: 1.192s
+Genisletilen dugum sayisi: 767
+Ham yol uzunlugu: 11462.69 m
+Yumusatilmis yol uzunlugu: 11477.65 m
 -- Reddedilen kenarlar --
   3000->1816 : std:pitch 33.4>12.0
   3000->1744 : std:pitch 27.8>12.0
@@ -154,7 +154,7 @@ Yumusatilmis yol uzunlugu: 11546.28 m
   2969->2097 : std:pitch 46.7>12.0
   3000->2097 : skip:pitch 40.6>12.0
 
-[Dynamic Replan #1] pos=(6074.9, 4992.7, 1127.1) yaw=28.9°
-  Local(APF) failed time=1.0 ms
-  Global(Theta*) time=12507.3 ms raw_len=23857.29 m
-  Global(Theta*) smooth_len=24124.11 m
+[Dynamic Replan #1] pos=(3738.7, 3239.5, 576.2) yaw=35.8°
+  Local(APF) failed time=1.4 ms
+  Global(Theta*) time=3548.9 ms raw_len=13338.68 m
+  Global(Theta*) smooth_len=13474.17 m

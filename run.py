@@ -25,7 +25,7 @@ from path_planner.curves.dubins import dubins_smooth
 from path_planner.curves.euler_spiral import euler_spiral_smooth
 from path_planner.visualize import plot_3d_scene
 from path_planner.local_planner import plan_local_path
-from path_planner.utils import path_length
+from path_planner.utils import path_length, validate_graph, validate_path, validate_kinematics_along_path
 
 def parse_args():
     """Parse command-line arguments"""
@@ -342,6 +342,19 @@ def main():
     
     t_graph = time.perf_counter() - t0
 
+    # Validate graph connectivity and edges
+    try:
+        if graph is not None:
+            gsum = validate_graph(graph, samples, obstacles)
+            with open('log.txt', 'a', encoding='utf-8') as f:
+                f.write("[Validation] Graph components={} nodes={} edges={}\n".format(gsum.get('components'), gsum.get('num_nodes'), gsum.get('num_edges')))
+                issues = gsum.get('issues') or {}
+                if (issues.get('bad_keys') or issues.get('asym_edges') or issues.get('colliding_edges')):
+                    f.write("[Warning] Graph issues: {}\n".format(issues))
+            print("Graph built ✅  components={} nodes={}".format(gsum.get('components'), gsum.get('num_nodes')))
+    except Exception as e:
+        print("Graph validation failed: {}".format(e))
+
     # If requested, persist the environment for reuse
     if getattr(args, "create_env", False):
         try:
@@ -381,6 +394,19 @@ def main():
             start_yaw_deg=cfg.get("start_yaw_deg")
         )
         results["Dijkstra"] = {"path": d_path, "stats": d_stats}
+        # validations
+        try:
+            ps = validate_path(d_path, obstacles)
+            ks = validate_kinematics_along_path(d_path, cfg)
+            with open('log.txt', 'a', encoding='utf-8') as f:
+                kv = {k: len(v) for k, v in (ks.get('violations') or {}).items()}
+                f.write("[Validation][Dijkstra] path_ok={} collides={} kin_violations={}\n".format(ps.get('ok'), ps.get('collides'), kv))
+            if (not ps.get('ok')) or ps.get('collides') or any(len(v)>0 for v in (ks.get('violations') or {}).values()):
+                print("[Warning] Dijkstra constraints violated; see log.txt")
+            else:
+                print("Constraints satisfied ✅ (Dijkstra)")
+        except Exception:
+            pass
 
     # Run A* (also when in ALL mode)
     if (sel == "a*" or run_all):
@@ -397,6 +423,14 @@ def main():
                 start_yaw_deg=cfg.get("start_yaw_deg")
             )
             results["A*"] = {"path": a_path, "stats": a_stats}
+            try:
+                ps = validate_path(a_path, obstacles)
+                ks = validate_kinematics_along_path(a_path, cfg)
+                with open('log.txt', 'a', encoding='utf-8') as f:
+                    kv = {k: len(v) for k, v in (ks.get('violations') or {}).items()}
+                    f.write("[Validation][A*] path_ok={} collides={} kin_violations={}\n".format(ps.get('ok'), ps.get('collides'), kv))
+            except Exception:
+                pass
         else:
             print("Graph is not available for A*")
     if (run_all or sel in ["theta*", "theta", "theta-star", "thetastar"]) and graph is not None:
@@ -415,6 +449,14 @@ def main():
             max_los_dist=cfg.get("theta_max_los_dist")
         )
         results["Theta*"] = {"path": t_path, "stats": t_stats}
+        try:
+            ps = validate_path(t_path, obstacles)
+            ks = validate_kinematics_along_path(t_path, cfg)
+            with open('log.txt', 'a', encoding='utf-8') as f:
+                kv = {k: len(v) for k, v in (ks.get('violations') or {}).items()}
+                f.write("[Validation][Theta*] path_ok={} collides={} kin_violations={}\n".format(ps.get('ok'), ps.get('collides'), kv))
+        except Exception:
+            pass
 
     if (run_all or sel in ["lazy-theta*", "lazy theta*", "lazy_theta*", "lazytheta*"]) and graph is not None:
         lt_path, lt_stats = lazy_theta_star_search(
@@ -432,6 +474,14 @@ def main():
             max_los_dist=cfg.get("lazy_theta_max_los_dist")
         )
         results["LazyTheta*"] = {"path": lt_path, "stats": lt_stats}
+        try:
+            ps = validate_path(lt_path, obstacles)
+            ks = validate_kinematics_along_path(lt_path, cfg)
+            with open('log.txt', 'a', encoding='utf-8') as f:
+                kv = {k: len(v) for k, v in (ks.get('violations') or {}).items()}
+                f.write("[Validation][LazyTheta*] path_ok={} collides={} kin_violations={}\n".format(ps.get('ok'), ps.get('collides'), kv))
+        except Exception:
+            pass
 
     # For each algorithm, compute lengths and optional smoothing (B-spline / Bezier / Dubins / Euler-spiral)
     for name, data in results.items():
