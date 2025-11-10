@@ -641,6 +641,7 @@ def main():
                         lp_smooth = None
                         lp_raw_len = None
                         lp_smooth_len = None
+                        local_used_flag = None  # track actually used local planner name
                         if local_alg:
                             try:
                                 import time as _t
@@ -772,8 +773,18 @@ def main():
                         if new_raw_path is None or len(new_raw_path) < 2:
                             # If global failed but local exists, try to use local
                             if local_alg and lp_path is not None and len(lp_path) >= 2:
-                                return (lp_smooth if (use_smooth and lp_smooth is not None) else lp_path), lp_path
-                            return None, None
+                                local_used_flag = local_alg
+                                meta = {
+                                    "local_algo_used": local_used_flag,
+                                    "local_points": lp_path,
+                                }
+                                # Compose label for visualization
+                                _smooth_lab = (cfg.get("curve_smoothing") or "off")
+                                meta["algo_label"] = f"Global: {selected_name} | Local: {local_used_flag} | Smoothing: {_smooth_lab}"
+                                return (lp_smooth if (use_smooth and lp_smooth is not None) else lp_path), lp_path, meta
+                            meta = {"local_algo_used": "FAILED", "local_points": None,
+                                    "algo_label": f"Global: {selected_name} | Local: FAILED | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"}
+                            return None, None, meta
                         # Optional smoothing for display
                         final_path = new_raw_path
                         if use_smooth and (cfg.get("curve_smoothing") or "").strip():
@@ -822,20 +833,45 @@ def main():
                                 if use_smooth and lp_smooth is not None and gp_smooth is not None and lp_smooth_len is not None and gp_smooth_len is not None:
                                     if lp_smooth_len + 1e-6 < gp_smooth_len:
                                         _log_line("  Decision: using Local path (shorter smoothed)")
-                                        return lp_smooth, lp_path
+                                        local_used_flag = local_alg
+                                        meta = {
+                                            "local_algo_used": local_used_flag,
+                                            "local_points": lp_path,
+                                            "algo_label": f"Global: {selected_name} | Local: {local_used_flag} | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"
+                                        }
+                                        return lp_smooth, lp_path, meta
                                 else:
                                     # compare raw
                                     if lp_raw_len is not None and gp_raw_len is not None and lp_raw_len + 1e-6 < gp_raw_len:
                                         _log_line("  Decision: using Local path (shorter raw)")
-                                        return lp_path, lp_path
+                                        local_used_flag = local_alg
+                                        meta = {
+                                            "local_algo_used": local_used_flag,
+                                            "local_points": lp_path,
+                                            "algo_label": f"Global: {selected_name} | Local: {local_used_flag} | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"
+                                        }
+                                        return lp_path, lp_path, meta
                             except Exception:
                                 pass
-                        return gp_smooth, new_raw_path
+                        # Use global path; report local status
+                        lid = "NONE"
+                        if local_alg and (lp_path is None or len(lp_path) < 2):
+                            lid = "FAILED"
+                        meta = {
+                            "local_algo_used": lid,
+                            "local_points": (lp_path if lid == "NONE" and lp_path is not None else None),
+                            "algo_label": f"Global: {selected_name} | Local: {lid} | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"
+                        }
+                        return gp_smooth, new_raw_path, meta
 
                     dynamic_cfg = {
                         "sensing_range": sensing,
                         "obstacles": cfg.get("dynamic_obstacles") or []
                     }
+                    # Build meta label including global/local and smoothing for title/legend
+                    _local_used = None
+                    _smooth_name = (cfg.get("curve_smoothing") or "off")
+                    _algo_label = f"Global: {cfg['global_algorithm']} | Local: {_local_used or 'NONE'} | Smoothing: {_smooth_name}"
                     animate_dynamic_simulation(
                         bounds, obstacles, samples,
                         path=selected_path,
@@ -843,9 +879,14 @@ def main():
                         graph_type=graph_type, algo_label=selected_name or "Path",
                         playback_speed=playback, agent_type=agent_kind, uav_scale=uav_scale,
                         algo_nodes=nodes_for_overlay, nodes_label=(f"{selected_name} nodes" if selected_name else "nodes"),
-                        dynamic_cfg=dynamic_cfg, replan_cb=_replan_cb
+                        dynamic_cfg=dynamic_cfg, replan_cb=_replan_cb,
+                        local_planner_points=None,
+                        algo_meta={"algo_label": _algo_label, "local_algo_used": _local_used}
                     )
                 else:
+                    _local_used = None
+                    _smooth_name = (cfg.get("curve_smoothing") or "off")
+                    _algo_label = f"Global: {cfg['global_algorithm']} | Local: {_local_used or 'NONE'} | Smoothing: {_smooth_name}"
                     animate_simulation(
                         bounds, obstacles, samples,
                         path=selected_path,
@@ -857,10 +898,13 @@ def main():
                         agent_type=agent_kind,
                         uav_scale=uav_scale,
                         algo_nodes=nodes_for_overlay,
-                        nodes_label=(f"{selected_name} nodes" if selected_name else "nodes")
+                        nodes_label=(f"{selected_name} nodes" if selected_name else "nodes"),
+                        local_planner_points=None,
+                        algo_meta={"algo_label": _algo_label, "local_algo_used": _local_used}
                     )
             else:
                 print("Simülasyon için uygun yol bulunamadı; statik görselleştirme kullanılıyor.")
+                _desc_label = f"Global: {cfg['global_algorithm']} | Local: NONE | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"
                 plot_3d_scene(
                     bounds, obstacles, samples,
                     raw_path=a_path, smooth_path=a_smooth,
@@ -869,9 +913,11 @@ def main():
                     astar_path=a_path,
                     theta_path=t_path, lazy_theta_path=lt_path,
                     theta_smooth_path=t_smooth, lazy_theta_smooth_path=lt_smooth,
-                    dijkstra_path=d_path, dijkstra_smooth_path=d_smooth
+                    dijkstra_path=d_path, dijkstra_smooth_path=d_smooth,
+                    local_planner_points=None, algo_label=_desc_label
                 )
         else:
+            _desc_label = f"Global: {cfg['global_algorithm']} | Local: NONE | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"
             plot_3d_scene(
                 bounds, obstacles, samples,
                 raw_path=a_path, smooth_path=a_smooth,
@@ -880,7 +926,8 @@ def main():
                 astar_path=a_path,
                 theta_path=t_path, lazy_theta_path=lt_path,
                 theta_smooth_path=t_smooth, lazy_theta_smooth_path=lt_smooth,
-                dijkstra_path=d_path, dijkstra_smooth_path=d_smooth
+                dijkstra_path=d_path, dijkstra_smooth_path=d_smooth,
+                local_planner_points=None, algo_label=_desc_label
             )
 
 

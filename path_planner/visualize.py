@@ -3,6 +3,7 @@
 Visualize path planning results using matplotlib
 """
 import math
+import concurrent.futures
 import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d import Axes3D
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
@@ -17,7 +18,7 @@ from path_planner.utils import (
 from path_planner.graphs.prm import segment_in_obstacle
 
 
-def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal, show_plot=False, params=None, graph_type="PRM", astar_path=None, theta_path=None, lazy_theta_path=None, theta_smooth_path=None, lazy_theta_smooth_path=None, dijkstra_path=None, dijkstra_smooth_path=None):
+def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal, show_plot=False, params=None, graph_type="PRM", astar_path=None, theta_path=None, lazy_theta_path=None, theta_smooth_path=None, lazy_theta_smooth_path=None, dijkstra_path=None, dijkstra_smooth_path=None, local_planner_points=None, algo_label=None):
     """
     Visualize the 3D scene: samples, paths, start/goal
     
@@ -42,7 +43,7 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
         pts = np.array(samples)
         if pts.size:
             ax.scatter(pts[:, 0], pts[:, 1], pts[:, 2], 
-                      s=6, alpha=0.3, color='red', label='PRM samples')
+                      s=6, alpha=0.25, color='red', label='PRM samples')
 
     # NOTE: We do NOT scatter raw_path points here to avoid confusion
     # with algorithm-selected nodes. Raw path is visualized as an orange
@@ -93,11 +94,21 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
                '-', linewidth=1.5, 
                color='orange', label='Raw path')
 
-    # Show smoothed path (final path in green)
+    # Show smoothed path (final path in green) — keep thin
     if smooth_path is not None:
         sp = np.array(smooth_path)
         ax.plot(sp[:, 0], sp[:, 1], sp[:, 2], 
-               '-', linewidth=2.5, color='green', label='Smoothed (final)')
+               '-', linewidth=1.0, alpha=0.95, color='green', label='Smoothed (final)')
+
+    # Local planner discrete points overlay
+    if local_planner_points is not None:
+        try:
+            lp = np.asarray(local_planner_points, dtype=float)
+            if lp.size and lp.shape[0] >= 2:
+                ax.plot(lp[:, 0], lp[:, 1], lp[:, 2], '-', color='tab:blue', linewidth=0.7, alpha=0.5, label='Local planner path')
+                ax.scatter(lp[:, 0], lp[:, 1], lp[:, 2], s=16, c='tab:blue', alpha=0.7, marker='o', label='Local waypoints')
+        except Exception:
+            pass
 
     # Start and goal points
     ax.scatter([start[0]], [start[1]], [start[2]], 
@@ -120,7 +131,7 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
         tsp = np.array(theta_smooth_path)
         if tsp.size:
             ax.plot(tsp[:, 0], tsp[:, 1], tsp[:, 2],
-                    '-', linewidth=2.0, color='green', label='Theta* B-spline')
+                    '-', linewidth=1.0, alpha=0.95, color='green', label='Theta* B-spline')
 
     # Lazy Theta* path (optional) — line + black nodes
     if lazy_theta_path:
@@ -137,7 +148,7 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
         ltsp = np.array(lazy_theta_smooth_path)
         if ltsp.size:
             ax.plot(ltsp[:, 0], ltsp[:, 1], ltsp[:, 2],
-                    '-', linewidth=2.0, color='green', label='Lazy Theta* B-spline')
+                    '-', linewidth=1.0, alpha=0.95, color='green', label='Lazy Theta* B-spline')
 
     # Dijkstra path (optional) — line + black nodes
     if dijkstra_path:
@@ -153,16 +164,18 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
         dsp = np.array(dijkstra_smooth_path)
         if dsp.size:
             ax.plot(dsp[:, 0], dsp[:, 1], dsp[:, 2],
-                    '-', linewidth=2.2, color='green', label='Dijkstra B-spline')
+                    '-', linewidth=1.0, alpha=0.95, color='green', label='Dijkstra B-spline')
 
     # Axis settings
     ax.set_xlim(bounds[0])
     ax.set_ylim(bounds[1])
     ax.set_zlim(bounds[2])
-    ax.set_xlabel('X (m)')
-    ax.set_ylabel('Y (m)')
-    ax.set_zlabel('Z (m)')
-    ax.legend()
+    ax.set_xlabel('X (m)', fontsize=12)
+    ax.set_ylabel('Y (m)', fontsize=12)
+    ax.set_zlabel('Z (m)', fontsize=12)
+    ax.tick_params(labelsize=10)
+    ax.grid(True, linewidth=0.3, alpha=0.3)
+    ax.legend(loc='upper left')
     
     # Dynamic title based on graph type and selected algorithms from params
     algos = []
@@ -182,7 +195,17 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
     title = f"UAV Path Planning: {graph_type} + {alg_part}"
     if smooth_alg and smooth_alg.lower() == 'b_spline':
         title += " + B-spline"
-    ax.set_title(title)
+    # Prefer composed label if provided
+    if algo_label:
+        try:
+            ax.set_title(f"UAV Planning: {algo_label}")
+            fig = ax.get_figure()
+            if hasattr(fig.canvas.manager, 'set_window_title'):
+                fig.canvas.manager.set_window_title(f"UAV Planning: {algo_label}")
+        except Exception:
+            pass
+    else:
+        ax.set_title(title)
     
     # Show parameters at bottom-left
     if params:
@@ -199,13 +222,12 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
                     value_str = str(value)
                 param_text.append(f'"{key}": {value_str}')
 
-        # Place text at bottom-left (outside world coordinates)
+        # Place text at top-left in axes coordinates to avoid covering scene
         text_content = ',\n'.join(param_text)
-        ax.text2D(0.005, 0.02, text_content, transform=ax.transAxes, 
-                  fontsize=9, fontweight='bold', verticalalignment='bottom', 
-                  horizontalalignment='left',
-                  bbox=dict(boxstyle='round,pad=0.8', facecolor='lightgray', 
-                           alpha=0.9, edgecolor='black', linewidth=1),
+        ax.text2D(0.01, 0.99, text_content, transform=ax.transAxes, 
+                  fontsize=9, fontweight='bold', va='top', ha='left',
+                  bbox=dict(boxstyle='round,pad=0.6', facecolor='white', 
+                           alpha=0.85, edgecolor='gray', linewidth=0.8),
                   family='monospace', color='black')
     
     if show_plot:
@@ -215,6 +237,10 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
         plt.savefig("demo_output.png", dpi=200, bbox_inches='tight')
         print("Visualization saved to demo_output.png")
         plt.close()
+    try:
+        executor.shutdown(wait=False)
+    except Exception:
+        pass
 
 
 def _draw_cylinder(ax, ox: float, oy: float, oz0: float, radius: float, height: float,
@@ -356,7 +382,9 @@ def animate_simulation(bounds, obstacles, samples,
                        agent_type: str = "uav",
                        uav_scale: float = 200.0,
                        algo_nodes: Optional[List[Tuple[float, float, float]]] = None,
-                       nodes_label: Optional[str] = None):
+                       nodes_label: Optional[str] = None,
+                       local_planner_points: Optional[List[Tuple[float, float, float]]] = None,
+                       algo_meta: Optional[dict] = None):
     """
     Animate following the path at constant speed using Matplotlib.
     Saves to simulation.gif if show_plot is False.
@@ -387,7 +415,7 @@ def animate_simulation(bounds, obstacles, samples,
     if samples:
         pts = np.array(samples)
         if pts.size:
-            ax.scatter(pts[:, 0], pts[:, 1], pts[:, 2], s=6, alpha=0.15, color='red', label='Samples')
+            ax.scatter(pts[:, 0], pts[:, 1], pts[:, 2], s=6, alpha=0.25, color='red', label='Samples')
 
     # Obstacles (cylinders and boxes)
     if obstacles:
@@ -417,7 +445,7 @@ def animate_simulation(bounds, obstacles, samples,
 
     # Full path (final path in green)
     p = np.array(path)
-    ax.plot(p[:, 0], p[:, 1], p[:, 2], '-', linewidth=1.8, color='green', label=f'{algo_label} path')
+    ax.plot(p[:, 0], p[:, 1], p[:, 2], '-', linewidth=1.0, alpha=0.95, color='green', label=f'{algo_label} path')
 
     # Overlay algorithm's raw nodes as black markers (to match requested look)
     if algo_nodes is not None:
@@ -431,9 +459,19 @@ def animate_simulation(bounds, obstacles, samples,
         except Exception:
             pass
 
+    # Local planner points overlay (optional): small markers + thin translucent line
+    if local_planner_points is not None:
+        try:
+            lp = np.asarray(local_planner_points, dtype=float)
+            if lp.size and lp.shape[0] >= 2:
+                ax.plot(lp[:, 0], lp[:, 1], lp[:, 2], '-', color='tab:blue', linewidth=0.7, alpha=0.5, label='Local planner path')
+                ax.scatter(lp[:, 0], lp[:, 1], lp[:, 2], s=16, c='tab:blue', alpha=0.7, marker='o', label='Local waypoints')
+        except Exception:
+            pass
+
     # Agent marker and heading line
     agent_line, = ax.plot([], [], [], 'o', color='blue', markersize=6, label='UAV')
-    head_line, = ax.plot([p[0, 0], p[0, 0] + 200], [p[0, 1], p[0, 1]], [p[0, 2], p[0, 2]], '-', color='navy', linewidth=1.8, label='Heading')
+    head_line, = ax.plot([p[0, 0], p[0, 0] + 200], [p[0, 1], p[0, 1]], [p[0, 2], p[0, 2]], '-', color='navy', linewidth=1.2, label='Heading')
 
     # UAV mesh (optional)
     uav_mesh = None
@@ -474,7 +512,9 @@ def animate_simulation(bounds, obstacles, samples,
 
     # Bounds
     ax.set_xlim(bounds[0]); ax.set_ylim(bounds[1]); ax.set_zlim(bounds[2])
-    ax.set_xlabel('X (m)'); ax.set_ylabel('Y (m)'); ax.set_zlabel('Z (m)')
+    ax.set_xlabel('X (m)', fontsize=12); ax.set_ylabel('Y (m)', fontsize=12); ax.set_zlabel('Z (m)', fontsize=12)
+    ax.tick_params(labelsize=10)
+    ax.grid(True, linewidth=0.3, alpha=0.3)
     # Title with graph, algorithm and optional curve smoothing
     title = f"UAV Simulation: {graph_type} + {algo_label}"
     try:
@@ -534,6 +574,13 @@ def animate_simulation(bounds, obstacles, samples,
             f"t={times[i]:5.2f}s  v={speed:.1f} m/s\n"
             f"yaw={yaw[i]:6.1f}°  pitch={pitch[i]:5.1f}°  roll={roll[i]:5.1f}°"
         )
+        # Override with clearer UI text in axes coordinates
+        _planning = "\n[Replanning…]" if planning_inflight else ""
+        info_str = (f"t = {tnow:5.2f}s   v = {speed:.1f} m/s\n"
+                    f"yaw = {yaw_deg[step] if step < len(yaw_deg) else 0.0:6.1f}   "
+                    f"pitch = {pitch_deg[step] if step < len(pitch_deg) else 0.0:5.1f}   "
+                    f"roll = {roll_deg[step] if step < len(roll_deg) else 0.0:5.1f}" 
+                    f"{_planning}")
         info.set_text(info_str)
         return agent_line, head_line, info
 
@@ -581,7 +628,9 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
                                algo_nodes: Optional[List[Tuple[float, float, float]]] = None,
                                nodes_label: Optional[str] = None,
                                dynamic_cfg: Optional[dict] = None,
-                               replan_cb=None):
+                               replan_cb=None,
+                               local_planner_points: Optional[List[Tuple[float, float, float]]] = None,
+                               algo_meta: Optional[dict] = None):
     """
     Dynamic version of the simulation which can spawn new obstacles and trigger
     replanning using a callback when the remaining path intersects any newly
@@ -644,7 +693,7 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
     if samples:
         pts = np.array(samples)
         if pts.size:
-            ax.scatter(pts[:, 0], pts[:, 1], pts[:, 2], s=6, alpha=0.15, color='red', label='Samples')
+            ax.scatter(pts[:, 0], pts[:, 1], pts[:, 2], s=6, alpha=0.25, color='red', label='Samples')
 
     # Artists for obstacles; draw baseline
     def _draw_obs(ax, obs):
@@ -660,21 +709,46 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
 
     # Path line and node markers
     p = np.array(path_pts)
-    path_line, = ax.plot(p[:,0], p[:,1], p[:,2], '-', linewidth=2.0, color='green', label=f'{algo_label} path')
+    path_line, = ax.plot(p[:,0], p[:,1], p[:,2], '-', linewidth=1.0, alpha=0.95, color='green', label=f'{algo_label} path')
     node_scatter = None
     if nodes_pts:
         npn = np.array(nodes_pts)
         node_scatter = ax.scatter(npn[:,0], npn[:,1], npn[:,2], s=25, alpha=0.9, color='black', edgecolors='darkgray', linewidth=0.5, marker='o', label=(nodes_label or f'{algo_label} nodes'))
 
+    # Local planner overlay artists (optional)
+    local_line = None
+    local_scatter = None
+    if local_planner_points is not None:
+        try:
+            lp = np.asarray(local_planner_points, dtype=float)
+            if lp.size and lp.shape[0] >= 2:
+                local_line, = ax.plot(lp[:, 0], lp[:, 1], lp[:, 2], '-', color='tab:blue', linewidth=0.7, alpha=0.5, label='Local planner path')
+                local_scatter = ax.scatter(lp[:, 0], lp[:, 1], lp[:, 2], s=16, c='tab:blue', alpha=0.7, marker='o', label='Local waypoints')
+        except Exception:
+            pass
+
     # Agent + heading
     agent_line, = ax.plot([], [], [], 'o', color='blue', markersize=6, label='UAV')
-    head_line, = ax.plot([], [], [], '-', color='navy', linewidth=1.8, label='Heading')
+    head_line, = ax.plot([], [], [], '-', color='navy', linewidth=1.2, label='Heading')
 
     # Bounds, labels
     ax.set_xlim(bounds[0]); ax.set_ylim(bounds[1]); ax.set_zlim(bounds[2])
-    ax.set_xlabel('X (m)'); ax.set_ylabel('Y (m)'); ax.set_zlabel('Z (m)')
+    ax.set_xlabel('X (m)', fontsize=12); ax.set_ylabel('Y (m)', fontsize=12); ax.set_zlabel('Z (m)', fontsize=12)
+    ax.tick_params(labelsize=10)
+    ax.grid(True, linewidth=0.3, alpha=0.3)
     title = f"UAV Simulation: {graph_type} + {algo_label}"
+    # If a composed label is provided via meta, prefer it
+    try:
+        if algo_meta and isinstance(algo_meta, dict) and algo_meta.get('algo_label'):
+            title = f"UAV Simulation: {algo_meta.get('algo_label')}"
+    except Exception:
+        pass
     ax.set_title(title)
+    try:
+        if hasattr(fig.canvas.manager, 'set_window_title'):
+            fig.canvas.manager.set_window_title(title)
+    except Exception:
+        pass
     ax.legend(loc='upper left')
 
     # Resampler state and dynamic vars
@@ -682,8 +756,13 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
     step = 0
 
     # Info box
-    info = ax.text2D(0.01, 0.02, "", transform=ax.transAxes, fontsize=10, family='monospace',
-                     bbox=dict(boxstyle='round,pad=0.5', facecolor='white', alpha=0.8))
+    info = ax.text2D(0.01, 0.02, "", transform=ax.transAxes, fontsize=11, family='monospace',
+                     bbox=dict(boxstyle='round,pad=0.5', facecolor='white', alpha=0.85))
+
+    # Background planning executor (keep GUI responsive)
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    planning_future = None
+    planning_inflight = False
 
     def _path_hits_any_obstacle(path_xyz, obs_list):
         if not path_xyz or not obs_list:
@@ -696,7 +775,7 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
         return False
 
     def update(_frame):
-        nonlocal step, positions, yaw_deg, pitch_deg, roll_deg, times, path_pts, nodes_pts, node_scatter
+        nonlocal step, positions, yaw_deg, pitch_deg, roll_deg, times, path_pts, nodes_pts, node_scatter, planning_future, planning_inflight, local_line, local_scatter
 
         if step >= len(positions):
             # stop
@@ -738,12 +817,36 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
             rem = [tuple(p) for p in positions[step:]]
             need_replan = _path_hits_any_obstacle(rem, active_obstacles)
 
-        if need_replan and callable(replan_cb):
-            new_path, new_nodes = replan_cb((float(x), float(y), float(z)), float(yaw_deg[step] if step < len(yaw_deg) else 0.0), active_obstacles)
+        # If we need to replan, submit background job and continue animating
+        if need_replan and callable(replan_cb) and not planning_inflight:
+            planning_inflight = True
+            cur_yaw = float(yaw_deg[step] if step < len(yaw_deg) else 0.0)
+            def _worker():
+                try:
+                    return replan_cb((float(x), float(y), float(z)), cur_yaw, active_obstacles)
+                except Exception:
+                    return None
+            planning_future = executor.submit(_worker)
+
+        # If a background plan finished, apply results
+        if planning_future is not None and planning_future.done():
+            planning_inflight = False
+            try:
+                out = planning_future.result()
+            except Exception:
+                out = None
+            planning_future = None
+            new_path = None
+            new_nodes = None
+            meta = None
+            if isinstance(out, tuple):
+                if len(out) >= 3:
+                    new_path, new_nodes, meta = out[0], out[1], out[2]
+                elif len(out) == 2:
+                    new_path, new_nodes = out
             if new_path is not None and len(new_path) >= 2:
                 path_pts = [tuple(map(float, p)) for p in new_path]
                 nodes_pts = list(new_nodes) if new_nodes is not None else list(path_pts)
-                # Update artists
                 P = np.asarray(path_pts)
                 path_line.set_data(P[:,0], P[:,1]); path_line.set_3d_properties(P[:,2])
                 try:
@@ -752,6 +855,22 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
                 except Exception:
                     pass
                 node_scatter = ax.scatter(P[:,0], P[:,1], P[:,2], s=25, alpha=0.9, color='black', edgecolors='darkgray', linewidth=0.5, marker='o', label=(nodes_label or f'{algo_label} nodes'))
+                # Update local overlay if provided from meta
+                try:
+                    if isinstance(meta, dict) and meta.get('local_points') is not None:
+                        lp = np.asarray(meta.get('local_points'), dtype=float)
+                        try:
+                            if local_line is not None:
+                                local_line.remove()
+                            if local_scatter is not None:
+                                local_scatter.remove()
+                        except Exception:
+                            pass
+                        if lp.size and lp.shape[0] >= 2:
+                            local_line, = ax.plot(lp[:, 0], lp[:, 1], lp[:, 2], '-', color='tab:blue', linewidth=0.7, alpha=0.5, label='Local planner path')
+                            local_scatter = ax.scatter(lp[:, 0], lp[:, 1], lp[:, 2], s=16, c='tab:blue', alpha=0.7, marker='o', label='Local waypoints')
+                except Exception:
+                    pass
                 # Resample from current pose
                 positions, yaw_deg, pitch_deg, roll_deg, times = _resample_path_by_speed(path_pts, speed, dt)
                 step = 0

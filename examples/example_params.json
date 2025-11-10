@@ -42,13 +42,13 @@
   "simulation_algorithm": "auto",
   "simulation_use_smooth": true,
   "simulation_playback_speed": 4.0,
-  "simulation_speed_override": 500.0,
+  "simulation_speed_override": 400.0,
   "simulation_agent": "uav",
   "simulation_uav_scale": 220.0,
   "dynamic_mode": "on",
   "dynamic_sensing_range": 10000.0,
   "dynamic_obstacles": [
-    { "time": 5.0, "data": [7500.0, 6000.0, 0.0, 600.0, 3300.0] }
+    { "time": 10.0, "data": [7500.0, 6000.0, 0.0, 600.0, 3300.0] }
   ],
 "obstacles": [
 
