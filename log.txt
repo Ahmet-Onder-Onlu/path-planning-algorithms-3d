@@ -98,7 +98,7 @@ Egri yumusatma: b_spline
 Lokal algoritma: APF
 
 -- Theta* --
-Arama suresi: 1.090s
+Arama suresi: 1.134s
 Genisletilen dugum sayisi: 717
 Ham yol uzunlugu: 11471.67 m
 Yumusatilmis yol uzunlugu: 11486.74 m
@@ -155,6 +155,6 @@ Yumusatilmis yol uzunlugu: 11486.74 m
   3000->2097 : skip:pitch 40.6>12.0
 
 [Dynamic Replan #1] pos=(2913.3, 2671.8, 539.4) yaw=36.2°
-  Local(APF) failed time=5.3 ms
-  Global(Theta*) time=3719.7 ms raw_len=7771.57 m
+  Local(APF) failed time=2.9 ms
+  Global(Theta*) time=3625.7 ms raw_len=7771.57 m
   Global(Theta*) smooth_len=7830.87 m

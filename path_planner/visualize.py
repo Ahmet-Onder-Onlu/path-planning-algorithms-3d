@@ -476,19 +476,73 @@ def animate_simulation(bounds, obstacles, samples,
     # UAV mesh (optional)
     uav_mesh = None
     def _base_uav_faces():
-        # Simple low-poly aircraft in body frame (forward +X)
-        L, W, H = 1.0, 0.7, 0.35
-        nose = np.array([ L,   0.0,  0.0])
-        tail = np.array([-0.6*L, 0.0, 0.0])
-        wl   = np.array([ 0.0, -W,   0.0])
-        wr   = np.array([ 0.0,  W,   0.0])
-        vt   = np.array([-0.5*L, 0.0,  H])
-        faces = [
-            [nose, wl, tail],
-            [nose, tail, wr],
-            [tail, vt,  nose],
-            [tail, wl,  wr],
-        ]
+        """Return a stylized low‑poly UAV (forward +X) with wings + tail.
+        Geometry is unit-sized and will be scaled by `uav_scale`.
+        """
+        L = 1.2   # fuselage half-length forward
+        Lt = 1.0  # fuselage half-length backward
+        R = 0.12  # fuselage half-radius (thickness)
+        S = 1.8   # half-span of main wings
+        C = 0.35  # chord of main wings
+        Sd = np.deg2rad(10.0)  # main-wing dihedral
+        T = 0.9   # half-span of tailplane
+        Ct = 0.22 # tailplane chord
+        Td = np.deg2rad(20.0)  # tailplane dihedral
+
+        # Fuselage key points
+        nose = np.array([ L, 0.0, 0.0])
+        midf = np.array([ 0.2, 0.0, 0.0])
+        tail = np.array([-Lt, 0.0, 0.0])
+        # Fuselage cross points (simple diamond cross‑section)
+        fu = np.array([0.0, 0.0,  R])
+        fd = np.array([0.0, 0.0, -R])
+        fl = np.array([0.0, -R, 0.0])
+        fr = np.array([0.0,  R, 0.0])
+
+        # Wing root and tip (left/right)
+        x_rf = 0.05   # wing leading edge at root
+        x_rb = x_rf - C
+        z_tip = S * np.tan(Sd)
+        # Left wing
+        lw_rf = np.array([x_rf, -0.05, 0.0])
+        lw_rb = np.array([x_rb, -0.05, 0.0])
+        lw_tf = np.array([x_rf - 0.02, -S,  z_tip])
+        lw_tb = np.array([x_rb - 0.02, -S,  z_tip - 0.02])
+        # Right wing
+        rw_rf = np.array([x_rf,  0.05, 0.0])
+        rw_rb = np.array([x_rb,  0.05, 0.0])
+        rw_tf = np.array([x_rf - 0.02,  S,  z_tip])
+        rw_tb = np.array([x_rb - 0.02,  S,  z_tip - 0.02])
+
+        # Tailplane (horizontal) with dihedral
+        x_tf = -0.85 * Lt
+        x_tb = x_tf - Ct
+        z_ttip = T * np.tan(Td)
+        lt_tf = np.array([x_tf, -T,  z_ttip])
+        lt_tb = np.array([x_tb, -T,  z_ttip - 0.02])
+        rt_tf = np.array([x_tf,  T,  z_ttip])
+        rt_tb = np.array([x_tb,  T,  z_ttip - 0.02])
+
+        # V‑tail fins (two small fins canted outwards)
+        fin_ang = np.deg2rad(25.0)
+        fin_h = 0.35
+        fin_span = 0.18
+        vf_l_base = np.array([x_tb - 0.05, -fin_span, 0.0])
+        vf_l_tip  = vf_l_base + np.array([0.0, -0.01, fin_h*np.cos(fin_ang)])
+        vf_r_base = np.array([x_tb - 0.05,  fin_span, 0.0])
+        vf_r_tip  = vf_r_base + np.array([0.0,  0.01, fin_h*np.cos(fin_ang)])
+
+        faces = []
+        # Fuselage (diamond-like)
+        faces += [[nose, fr, fu], [nose, fu, fl], [nose, fl, fd], [nose, fd, fr]]
+        faces += [[tail, fu, fr], [tail, fr, fd], [tail, fd, fl], [tail, fl, fu]]
+        # Main wings (each as two triangles)
+        faces += [[lw_rf, lw_tf, lw_tb], [lw_rf, lw_tb, lw_rb]]
+        faces += [[rw_rf, rw_rb, rw_tb], [rw_rf, rw_tb, rw_tf]]
+        # Tailplane (two triangles each side)
+        faces += [[lt_tf, lt_tb, tail], [rt_tf, tail, rt_tb]]
+        # V‑tail fins (triangles)
+        faces += [[vf_l_base, vf_l_tip, tail], [vf_r_base, tail, vf_r_tip]]
         return faces
 
     def _rot_matrix(yaw_rad, pitch_rad, roll_rad):
@@ -502,7 +556,7 @@ def animate_simulation(bounds, obstacles, samples,
 
     if agent_type.lower() == 'uav':
         faces = _base_uav_faces()
-        uav_mesh = Poly3DCollection(faces, facecolor='steelblue', edgecolor='k', linewidths=0.5, alpha=0.9)
+        uav_mesh = Poly3DCollection(faces, facecolor='lightsteelblue', edgecolor='k', linewidths=0.6, alpha=0.95)
         ax.add_collection3d(uav_mesh)
 
     # Start/Goal
@@ -727,9 +781,47 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
         except Exception:
             pass
 
-    # Agent + heading
+    # Agent + heading (mesh for UAV)
     agent_line, = ax.plot([], [], [], 'o', color='blue', markersize=6, label='UAV')
     head_line, = ax.plot([], [], [], '-', color='navy', linewidth=1.2, label='Heading')
+    uav_mesh = None
+    def _base_uav_faces_dyn():
+        # reuse same geometry as static animation
+        L = 1.2; Lt = 1.0; R = 0.12; S = 1.8; C = 0.35
+        Sd = np.deg2rad(10.0); T = 0.9; Ct = 0.22; Td = np.deg2rad(20.0)
+        nose = np.array([ L, 0.0, 0.0]); tail = np.array([-Lt, 0.0, 0.0])
+        fu = np.array([0.0, 0.0,  R]); fd = np.array([0.0, 0.0, -R])
+        fl = np.array([0.0, -R, 0.0]); fr = np.array([0.0,  R, 0.0])
+        x_rf = 0.05; x_rb = x_rf - C; z_tip = S*np.tan(Sd)
+        lw_rf = np.array([x_rf, -0.05, 0.0]); lw_rb = np.array([x_rb, -0.05, 0.0])
+        lw_tf = np.array([x_rf-0.02, -S, z_tip]); lw_tb = np.array([x_rb-0.02, -S, z_tip-0.02])
+        rw_rf = np.array([x_rf,  0.05, 0.0]); rw_rb = np.array([x_rb,  0.05, 0.0])
+        rw_tf = np.array([x_rf-0.02,  S, z_tip]); rw_tb = np.array([x_rb-0.02,  S, z_tip-0.02])
+        x_tf = -0.85*Lt; x_tb = x_tf - Ct; z_ttip = T*np.tan(Td)
+        lt_tf = np.array([x_tf, -T, z_ttip]); lt_tb = np.array([x_tb, -T, z_ttip-0.02])
+        rt_tf = np.array([x_tf,  T, z_ttip]); rt_tb = np.array([x_tb,  T, z_ttip-0.02])
+        fin_ang = np.deg2rad(25.0); fin_h = 0.35; fin_span = 0.18
+        vf_l_base = np.array([x_tb-0.05, -fin_span, 0.0]); vf_l_tip = vf_l_base + np.array([0.0, -0.01, fin_h*np.cos(fin_ang)])
+        vf_r_base = np.array([x_tb-0.05,  fin_span, 0.0]); vf_r_tip = vf_r_base + np.array([0.0,  0.01, fin_h*np.cos(fin_ang)])
+        faces = []
+        faces += [[nose, fr, fu], [nose, fu, fl], [nose, fl, fd], [nose, fd, fr]]
+        faces += [[tail, fu, fr], [tail, fr, fd], [tail, fd, fl], [tail, fl, fu]]
+        faces += [[lw_rf, lw_tf, lw_tb], [lw_rf, lw_tb, lw_rb]]
+        faces += [[rw_rf, rw_rb, rw_tb], [rw_rf, rw_tb, rw_tf]]
+        faces += [[lt_tf, lt_tb, tail], [rt_tf, tail, rt_tb]]
+        faces += [[vf_l_base, vf_l_tip, tail], [vf_r_base, tail, vf_r_tip]]
+        return faces
+    def _rot_matrix(yaw_rad, pitch_rad, roll_rad):
+        cy, sy = math.cos(yaw_rad), math.sin(yaw_rad)
+        cp, sp = math.cos(pitch_rad), math.sin(pitch_rad)
+        cr, sr = math.cos(roll_rad), math.sin(roll_rad)
+        Rz = np.array([[cy, -sy, 0], [sy, cy, 0], [0, 0, 1]])
+        Ry = np.array([[cp, 0, sp], [0, 1, 0], [-sp, 0, cp]])
+        Rx = np.array([[1, 0, 0], [0, cr, -sr], [0, sr, cr]])
+        return Rz @ Ry @ Rx
+    if agent_type.lower() == 'uav':
+        uav_mesh = Poly3DCollection(_base_uav_faces_dyn(), facecolor='lightsteelblue', edgecolor='k', linewidths=0.6, alpha=0.95)
+        ax.add_collection3d(uav_mesh)
 
     # Bounds, labels
     ax.set_xlim(bounds[0]); ax.set_ylim(bounds[1]); ax.set_zlim(bounds[2])
@@ -786,7 +878,20 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
             return agent_line, head_line, info
 
         x, y, z = positions[step]
-        agent_line.set_data([x], [y]); agent_line.set_3d_properties([z])
+        if agent_type.lower() == 'uav' and uav_mesh is not None:
+            R = _rot_matrix(math.radians(yaw_deg[step] if step < len(yaw_deg) else 0.0),
+                            math.radians(pitch_deg[step] if step < len(pitch_deg) else 0.0),
+                            math.radians(roll_deg[step] if step < len(roll_deg) else 0.0))
+            base_faces = _base_uav_faces_dyn()
+            world_faces = []
+            for tri in base_faces:
+                tri_arr = np.array(tri) * float(uav_scale)
+                tri_rot = (R @ tri_arr.T).T + np.array([x, y, z])
+                world_faces.append(tri_rot)
+            uav_mesh.set_verts(world_faces)
+            agent_line.set_data([], []); agent_line.set_3d_properties([])
+        else:
+            agent_line.set_data([x], [y]); agent_line.set_3d_properties([z])
 
         j = min(step + 1, len(positions) - 1)
         dx = positions[j][0] - x; dy = positions[j][1] - y; dz = positions[j][2] - z
