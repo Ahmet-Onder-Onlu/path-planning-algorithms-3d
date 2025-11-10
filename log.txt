@@ -44,7 +44,7 @@ Parametreler: {
   "simulation_algorithm": "auto",
   "simulation_use_smooth": true,
   "simulation_playback_speed": 4.0,
-  "simulation_speed_override": 1000.0,
+  "simulation_speed_override": 500.0,
   "simulation_agent": "uav",
   "simulation_uav_scale": 220.0,
   "obstacles": [
@@ -98,7 +98,7 @@ Egri yumusatma: b_spline
 Lokal algoritma: APF
 
 -- Theta* --
-Arama suresi: 1.894s
+Arama suresi: 1.906s
 Genisletilen dugum sayisi: 1202
 Ham yol uzunlugu: 11475.57 m
 Yumusatilmis yol uzunlugu: 11497.09 m
@@ -153,3 +153,8 @@ Yumusatilmis yol uzunlugu: 11497.09 m
   3000->2650 : skip:pitch 19.4>12.0
   2969->2097 : std:pitch 46.7>12.0
   3000->2097 : skip:pitch 40.6>12.0
+
+[Dynamic Replan #1] pos=(1773.5, 1720.5, 359.8) yaw=39.7°
+  Local(APF) failed time=0.5 ms
+  Global(Theta*) time=4017.5 ms raw_len=9459.11 m
+  Global(Theta*) smooth_len=9538.21 m

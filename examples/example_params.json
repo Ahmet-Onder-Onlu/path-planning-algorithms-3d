@@ -42,7 +42,7 @@
   "simulation_algorithm": "auto",
   "simulation_use_smooth": true,
   "simulation_playback_speed": 4.0,
-  "simulation_speed_override": 1000.0,
+  "simulation_speed_override": 500.0,
   "simulation_agent": "uav",
   "simulation_uav_scale": 220.0,
   "dynamic_mode": "on",

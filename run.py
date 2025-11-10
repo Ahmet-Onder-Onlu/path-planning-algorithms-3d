@@ -635,7 +635,7 @@ def main():
                                 pass
                         _log_line("")
                         _log_line(f"[Dynamic Replan #{ev_id}] pos={tuple(map(lambda v: round(float(v),1), cur_pos))} yaw={cur_yaw_deg:.1f}°")
-                        # 1) If a local planner is requested, try it first (APF / D* Lite)
+                        # 1) If a local planner is requested, try it first (APF)
                         local_alg = (cfg.get("local_algorithm") or "").strip()
                         lp_path = None
                         lp_smooth = None

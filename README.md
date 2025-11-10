@@ -40,7 +40,7 @@ Repository Structure
 - `path_planner/utils.py`: Geometry/kinematics utilities (distance, angles, turning radius, roll, etc.)
 - `path_planner/local_planner/`: Local planners for dynamic replanning
   - `apf.py`: Artificial Potential Field (3D) reactive planner
-  - `d_star_lite.py`: Simplified D* Lite-style grid replanner (A*-based)
+  - (removed) D* Lite local replanner; only APF local planner remains
 - `requirements.txt`: Dependencies (numpy, matplotlib, scipy).
 - `log.txt`: Summary log of the last run (written automatically).
 - `simulation.gif`: Example simulation output.
