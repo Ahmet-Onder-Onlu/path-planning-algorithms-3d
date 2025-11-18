@@ -9,14 +9,14 @@ Parametreler: {
   "max_roll_deg": 30.0,
   "max_yaw_deg": 30.0,
   "start": [
-    0.0,
-    0.0,
-    100.0
+    0,
+    0,
+    100
   ],
   "goal": [
-    9000.0,
-    7000.0,
-    1000.0
+    9000,
+    7000,
+    1000
   ],
   "seed": 0,
   "start_yaw_deg": 20.0,
@@ -47,6 +47,13 @@ Parametreler: {
   "simulation_speed_override": 400.0,
   "simulation_agent": "uav",
   "simulation_uav_scale": 220.0,
+  "export_ardupilot": false,
+  "ardupilot_origin_lat": 47.397742,
+  "ardupilot_origin_lon": 8.545594,
+  "ardupilot_origin_alt": 488.0,
+  "ardupilot_output_dir": "sim/ardupilot/output",
+  "ardupilot_upload": false,
+  "ardupilot_endpoint": "udp:127.0.0.1:14550",
   "obstacles": [
     [
       3000.0,
@@ -91,15 +98,15 @@ Parametreler: {
   ]
 }
 
-Graf olusturma suresi: 0.000s
+Graf olusturma suresi: 2.614s
 Secilen algoritma: Theta*
 Optimizasyon algoritmasi: prm
 Egri yumusatma: b_spline
 Lokal algoritma: APF
 
 -- Theta* --
-Arama suresi: 1.134s
-Genisletilen dugum sayisi: 717
+Arama suresi: 1.435s
+Genisletilen dugum sayisi: 996
 Ham yol uzunlugu: 11471.67 m
 Yumusatilmis yol uzunlugu: 11486.74 m
 -- Reddedilen kenarlar --
@@ -155,6 +162,5 @@ Yumusatilmis yol uzunlugu: 11486.74 m
   3000->2097 : skip:pitch 40.6>12.0
 
 [Dynamic Replan #1] pos=(2913.3, 2671.8, 539.4) yaw=36.2°
-  Local(APF) failed time=2.9 ms
-  Global(Theta*) time=3625.7 ms raw_len=7771.57 m
-  Global(Theta*) smooth_len=7830.87 m
+  Local(APF) failed time=5.0 ms
+  Global(Theta*) failed time=8.0 ms

@@ -415,7 +415,7 @@ def animate_simulation(bounds, obstacles, samples,
     if samples:
         pts = np.array(samples)
         if pts.size:
-            ax.scatter(pts[:, 0], pts[:, 1], pts[:, 2], s=6, alpha=0.25, color='red', label='Samples')
+            ax.scatter(pts[:, 0], pts[:, 1], pts[:, 2], s=6, alpha=0.25, color='red', label='Samples', depthshade=False)
 
     # Obstacles (cylinders and boxes)
     if obstacles:
@@ -767,7 +767,7 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
     node_scatter = None
     if nodes_pts:
         npn = np.array(nodes_pts)
-        node_scatter = ax.scatter(npn[:,0], npn[:,1], npn[:,2], s=25, alpha=0.9, color='black', edgecolors='darkgray', linewidth=0.5, marker='o', label=(nodes_label or f'{algo_label} nodes'))
+        node_scatter = ax.scatter(npn[:,0], npn[:,1], npn[:,2], s=25, alpha=0.9, color='black', edgecolors='darkgray', linewidth=0.5, marker='o', label=(nodes_label or f'{algo_label} nodes'), depthshade=False)
 
     # Local planner overlay artists (optional)
     local_line = None
@@ -777,7 +777,7 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
             lp = np.asarray(local_planner_points, dtype=float)
             if lp.size and lp.shape[0] >= 2:
                 local_line, = ax.plot(lp[:, 0], lp[:, 1], lp[:, 2], '-', color='tab:blue', linewidth=0.7, alpha=0.5, label='Local planner path')
-                local_scatter = ax.scatter(lp[:, 0], lp[:, 1], lp[:, 2], s=16, c='tab:blue', alpha=0.7, marker='o', label='Local waypoints')
+                local_scatter = ax.scatter(lp[:, 0], lp[:, 1], lp[:, 2], s=16, c='tab:blue', alpha=0.7, marker='o', label='Local waypoints', depthshade=False)
         except Exception:
             pass
 
@@ -959,7 +959,7 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
                         node_scatter.remove()
                 except Exception:
                     pass
-                node_scatter = ax.scatter(P[:,0], P[:,1], P[:,2], s=25, alpha=0.9, color='black', edgecolors='darkgray', linewidth=0.5, marker='o', label=(nodes_label or f'{algo_label} nodes'))
+                node_scatter = ax.scatter(P[:,0], P[:,1], P[:,2], s=25, alpha=0.9, color='black', edgecolors='darkgray', linewidth=0.5, marker='o', label=(nodes_label or f'{algo_label} nodes'), depthshade=False)
                 # Update local overlay if provided from meta
                 try:
                     if isinstance(meta, dict) and meta.get('local_points') is not None:
@@ -973,7 +973,7 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
                             pass
                         if lp.size and lp.shape[0] >= 2:
                             local_line, = ax.plot(lp[:, 0], lp[:, 1], lp[:, 2], '-', color='tab:blue', linewidth=0.7, alpha=0.5, label='Local planner path')
-                            local_scatter = ax.scatter(lp[:, 0], lp[:, 1], lp[:, 2], s=16, c='tab:blue', alpha=0.7, marker='o', label='Local waypoints')
+                            local_scatter = ax.scatter(lp[:, 0], lp[:, 1], lp[:, 2], s=16, c='tab:blue', alpha=0.7, marker='o', label='Local waypoints', depthshade=False)
                 except Exception:
                     pass
                 # Resample from current pose
@@ -994,23 +994,30 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
     if show_plot:
         plt.show()
     else:
+        # Headless save: prefer ffmpeg, else fall back to GIF, else frames.
+        fps = max(1, int(round((1.0 / max(1e-3, dt)) * max(1e-6, float(playback_speed)))))
+        saved = False
         try:
-            from matplotlib.animation import PillowWriter
-            fps = max(1, int(round((1.0 / max(1e-3, dt)) * max(1e-6, float(playback_speed)))))
-            ani.save('simulation.gif', writer=PillowWriter(fps=fps))
-            print('Simulation saved to simulation.gif')
-        except Exception as e:
-            print('GIF save failed, fallback to MP4 or PNG frames:', e)
+            from matplotlib.animation import FFMpegWriter
+            ani.save('simulation.mp4', writer=FFMpegWriter(fps=fps))
+            print('Simulation saved to simulation.mp4')
+            saved = True
+        except Exception as e_ff:
+            print('FFmpeg save failed, trying GIF:', e_ff)
             try:
-                ani.save('simulation.mp4', writer='ffmpeg', fps=max(1, int(round(1.0 / max(1e-3, dt)))))
-                print('Simulation saved to simulation.mp4')
-            except Exception as e2:
-                import os
-                outdir = 'sim_frames'
-                os.makedirs(outdir, exist_ok=True)
-                # best-effort fixed frame dump
-                for _ in range(min(1000, len(positions))):
-                    update(0)
-                    plt.savefig(f"{outdir}/frame_{_ :04d}.png", dpi=120)
-                print(f'Simulation frames saved to {outdir}/')
+                from matplotlib.animation import PillowWriter
+                ani.save('simulation.gif', writer=PillowWriter(fps=fps))
+                print('Simulation saved to simulation.gif')
+                saved = True
+            except Exception as e_gif:
+                print('GIF save failed, dumping PNG frames instead:', e_gif)
+        if not saved:
+            import os
+            outdir = 'sim_frames'
+            os.makedirs(outdir, exist_ok=True)
+            # best-effort fixed frame dump
+            for idx in range(min(300, len(positions))):
+                update(0)
+                plt.savefig(f"{outdir}/frame_{idx:04d}.png", dpi=120)
+            print(f'Simulation frames saved to {outdir}/')
         plt.close()

@@ -182,11 +182,19 @@ CLI Override Map (subset)
 Notes and Tips
 
 - Legacy PRM names like `prm-biased` are mapped to `prm` for backward compatibility.
-- Grid mode uses a simple 6‑neighborhood; obstacle/voxel intersection is intentionally simple.
+- Grid mode uses a simple 6-neighborhood; obstacle/voxel intersection is intentionally simple.
 - Large `num_samples` and high `k` are expensive; start small and scale up.
-- B‑Spline requires SciPy; otherwise a linear fallback is used.
+- B-Spline requires SciPy; otherwise a linear fallback is used.
+
+ArduPilot / SITL / Mission Planner
+
+- Yeni `sim/ardupilot` klasoru ArduPilot SITL kurulumu ve Mission Planner entegrasyonu icin script/README barindirir.
+- Planlayici cikisini ArduPilot WPL dosyasina aktarmak icin:
+  - `python run.py --params examples/example_params.json --export_ardupilot true`
+  - Dosyalar `sim/ardupilot/output/` altinda: `*_qgc.waypoints`, `*_path.json`, `*.npy`.
+- Opsiyonel MAVLink yukleme icin: `--ardupilot_upload true --ardupilot_endpoint udp:127.0.0.1:14550` (pymavlink gerekiyor).
 
 License
 
-GNU General Public License v2.0 (GPL‑2.0‑only). See `LICENSE` for full text.
+GNU General Public License v2.0 (GPL-2.0-only). See `LICENSE` for full text.
 

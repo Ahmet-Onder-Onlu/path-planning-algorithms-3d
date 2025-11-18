@@ -73,6 +73,14 @@ def parse_args():
     p.add_argument("--simulation_speed_override", type=float, help="Override UAV speed for simulation (m/s)")
     p.add_argument("--simulation_agent", type=str, help="Agent glyph: point or uav")
     p.add_argument("--simulation_uav_scale", type=float, help="UAV glyph scale (meters)")
+    # ArduPilot export / upload (optional)
+    p.add_argument("--export_ardupilot", action="store_true", help="Export selected path to ArduPilot WPL/JSON/NPY")
+    p.add_argument("--ardupilot_origin_lat", type=float, help="Origin latitude for ENU->GPS conversion")
+    p.add_argument("--ardupilot_origin_lon", type=float, help="Origin longitude for ENU->GPS conversion")
+    p.add_argument("--ardupilot_origin_alt", type=float, help="Origin altitude (m, AMSL) used in conversion")
+    p.add_argument("--ardupilot_output_dir", type=str, help="Output directory for ArduPilot exports")
+    p.add_argument("--ardupilot_upload", action="store_true", help="Upload mission to ArduPilot via MAVLink")
+    p.add_argument("--ardupilot_endpoint", type=str, help="MAVLink endpoint for upload (default udp:127.0.0.1:14550)")
     return p.parse_args()
 
 def load_params(args):
@@ -129,6 +137,14 @@ def load_params(args):
         "simulation_speed_override": cfg.get("simulation_speed_override") if getattr(args, 'simulation_speed_override', None) is None else args.simulation_speed_override,
         "simulation_agent": cfg.get("simulation_agent") if getattr(args, 'simulation_agent', None) is None else args.simulation_agent,
         "simulation_uav_scale": cfg.get("simulation_uav_scale") if getattr(args, 'simulation_uav_scale', None) is None else args.simulation_uav_scale,
+        # ArduPilot export/upload (optional)
+        "export_ardupilot": bool(cfg.get("export_ardupilot")) or bool(getattr(args, 'export_ardupilot', False)),
+        "ardupilot_origin_lat": cfg.get("ardupilot_origin_lat") if getattr(args, 'ardupilot_origin_lat', None) is None else args.ardupilot_origin_lat,
+        "ardupilot_origin_lon": cfg.get("ardupilot_origin_lon") if getattr(args, 'ardupilot_origin_lon', None) is None else args.ardupilot_origin_lon,
+        "ardupilot_origin_alt": cfg.get("ardupilot_origin_alt") if getattr(args, 'ardupilot_origin_alt', None) is None else args.ardupilot_origin_alt,
+        "ardupilot_output_dir": cfg.get("ardupilot_output_dir") if getattr(args, 'ardupilot_output_dir', None) is None else args.ardupilot_output_dir,
+        "ardupilot_upload": bool(cfg.get("ardupilot_upload")) or bool(getattr(args, 'ardupilot_upload', False)),
+        "ardupilot_endpoint": cfg.get("ardupilot_endpoint") if getattr(args, 'ardupilot_endpoint', None) is None else args.ardupilot_endpoint,
         # Obstacles (list of cylinders: [ox, oy, oz0, radius, height])
         "obstacles": cfg.get("obstacles", []),
         # PRM sampling options (optional)
@@ -565,6 +581,67 @@ def main():
     a_smooth = results.get("A*", {}).get("smooth_path")
     t_smooth = results.get("Theta*", {}).get("smooth_path")
     lt_smooth = results.get("LazyTheta*", {}).get("smooth_path")
+    # Optional ArduPilot export/upload
+    export_meta = None
+    if cfg.get("export_ardupilot"):
+        def _select_export_path(preferred_key):
+            def _choose(raw, smooth):
+                if smooth is not None and len(smooth) >= 2:
+                    return smooth
+                return raw
+            candidates = [
+                ("A*", a_path, a_smooth),
+                ("Theta*", t_path, t_smooth),
+                ("LazyTheta*", lt_path, lt_smooth),
+                ("Dijkstra", d_path, d_smooth),
+            ]
+            key = (preferred_key or "").replace(" ", "").replace("_", "").lower()
+            lookup = {
+                "a*": "A*",
+                "astar": "A*",
+                "theta*": "Theta*",
+                "thetastar": "Theta*",
+                "lazytheta*": "LazyTheta*",
+                "lazythetastar": "LazyTheta*",
+                "dijkstra": "Dijkstra",
+            }
+            if key in lookup:
+                target = lookup[key]
+                for nm, raw, sm in candidates:
+                    if nm == target:
+                        sel = _choose(raw, sm)
+                        if sel is not None and len(sel) >= 2:
+                            return nm, sel
+            for nm, raw, sm in candidates:
+                sel = _choose(raw, sm)
+                if sel is not None and len(sel) >= 2:
+                    return nm, sel
+            return None, None
+
+        preferred = cfg.get("simulation_algorithm") or cfg.get("global_algorithm") or "auto"
+        exp_name, exp_path = _select_export_path(preferred)
+        if exp_path is not None and len(exp_path) >= 2:
+            try:
+                from sim.ardupilot.bridge import export_path_for_ardupilot
+                export_meta = export_path_for_ardupilot(exp_path, cfg, algo_label=exp_name or "Path")
+                print(f"[ArduPilot] Exported path -> {export_meta.get('mission_path')}")
+                if export_meta.get("upload_status"):
+                    print(f"[ArduPilot] Upload: {export_meta['upload_status']}")
+                if export_meta.get("upload_error"):
+                    print(f"[ArduPilot] Upload error: {export_meta['upload_error']}")
+                try:
+                    with open("log.txt", "a", encoding="utf-8") as lf:
+                        lf.write("\n[ArduPilot] mission_file: " + str(export_meta.get("mission_path")) + "\n")
+                        if export_meta.get("upload_status"):
+                            lf.write("[ArduPilot] upload_status: " + str(export_meta.get("upload_status")) + "\n")
+                        if export_meta.get("upload_error"):
+                            lf.write("[ArduPilot] upload_error: " + str(export_meta.get("upload_error")) + "\n")
+                except Exception:
+                    pass
+            except Exception as exc:
+                print(f"[ArduPilot] Export failed: {exc}")
+        else:
+            print("[ArduPilot] No valid path to export.")
     if d_path or a_path or t_path or lt_path:
         viz_mode = (cfg.get("visualization_mode") or "static").lower()
         if viz_mode == "simulation":

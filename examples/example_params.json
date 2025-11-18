@@ -78,5 +78,12 @@
   "prm_obstacle_bias": false,
   "prm_obstacle_bias_ratio": 0.4,
   "prm_obstacle_sigma_scale": 1.0,
-  "octree_obs": false
+  "octree_obs": false,
+  "export_ardupilot": false,
+  "ardupilot_origin_lat": 47.397742,
+  "ardupilot_origin_lon": 8.545594,
+  "ardupilot_origin_alt": 488.0,
+  "ardupilot_output_dir": "sim/ardupilot/output",
+  "ardupilot_upload": false,
+  "ardupilot_endpoint": "udp:127.0.0.1:14550"
 }
