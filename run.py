@@ -17,6 +17,7 @@ from path_planner.global_paths.astar_kinematic import astar_search
 from path_planner.global_paths.dijkstra import dijkstra_search
 from path_planner.global_paths.theta_star import theta_star_search
 from path_planner.global_paths.lazy_theta_star import lazy_theta_star_search
+from path_planner.global_paths.dstar_lite import dstar_lite_search
 
 # curve algorithms
 from path_planner.curves.b_spline import bspline_smooth
@@ -63,6 +64,10 @@ def parse_args():
     p.add_argument("--euler_window", type=float, help="Euler spiral window length (m)")
     p.add_argument("--euler_samples_per_corner", type=int, help="Euler samples per corner")
     p.add_argument("--local_algorithm", type=str, help="Local algorithm (override JSON)")
+    # Grid resolution for grid-based graphs
+    p.add_argument("--grid_nx", type=int, help="Grid resolution X (override JSON)")
+    p.add_argument("--grid_ny", type=int, help="Grid resolution Y (override JSON)")
+    p.add_argument("--grid_nz", type=int, help="Grid resolution Z (override JSON)")
     # Note: PRM corridor parameters removed; PRM and Octree apply to full map
     # Visualization / Simulation parameters (optional; read from JSON if omitted)
     p.add_argument("--visualization_mode", type=str, help="Visualization mode: static or simulation")
@@ -154,11 +159,25 @@ def load_params(args):
         "prm_obstacle_sigma_scale": cfg.get("prm_obstacle_sigma_scale"),
         # Octree optional flags (pass-through)
         "octree_obs": cfg.get("octree_obs"),
+        # Grid resolution (optional; used when optimization_algorithm == "none" a.k.a Grid)
+        "grid_resolution": cfg.get("grid_resolution"),
         # Dynamic environment parameters (optional)
         "dynamic_mode": cfg.get("dynamic_mode"),
         "dynamic_sensing_range": cfg.get("dynamic_sensing_range"),
         "dynamic_obstacles": cfg.get("dynamic_obstacles"),
     }
+
+    # CLI overrides for grid resolution
+    if getattr(args, "grid_nx", None) is not None or getattr(args, "grid_ny", None) is not None or getattr(args, "grid_nz", None) is not None:
+        base = merged.get("grid_resolution") or [20, 20, 5]
+        gx = getattr(args, "grid_nx", None)
+        gy = getattr(args, "grid_ny", None)
+        gz = getattr(args, "grid_nz", None)
+        merged["grid_resolution"] = [
+            gx if gx is not None else base[0],
+            gy if gy is not None else base[1],
+            gz if gz is not None else base[2],
+        ]
 
     # Validation: ensure required keys exist
     required = [
@@ -295,6 +314,8 @@ def main():
     # Workspace bounds and obstacles
     bounds = np.array([[0, 10000], [0, 10000], [00, 5000]])
     obstacles = cfg.get("obstacles") or []
+    if cfg.get("grid_resolution") is None:
+        cfg["grid_resolution"] = [20, 20, 5]
 
     # Optionally load an existing environment and bypass graph generation
     if getattr(args, "use_env", False):
@@ -353,8 +374,13 @@ def main():
         graph_type = "Octree"
     elif (not getattr(args, "use_env", False)) and opt_alg == "none":
         # Grid-based graph
-        samples, graph = build_grid(bounds, resolution=(20, 20, 5), obstacles=obstacles)
-        graph_type = "Grid"
+        gres = cfg.get("grid_resolution") or [20, 20, 5]
+        try:
+            gres_t = (int(gres[0]), int(gres[1]), int(gres[2]))
+        except Exception:
+            gres_t = (20, 20, 5)
+        samples, graph = build_grid(bounds, resolution=gres_t, obstacles=obstacles)
+        graph_type = f"Grid {gres_t}"
     
     t_graph = time.perf_counter() - t0
 
@@ -393,7 +419,7 @@ def main():
     sel = cfg["global_algorithm"].lower()
     run_all = sel in ["all", "hepsi", "tum", "multi"]
     
-    # Collect algorithm results (Dijkstra, A*, Theta*, LazyTheta*)
+    # Collect algorithm results (Dijkstra, A*, Theta*, LazyTheta*, D* Lite)
     results = {}
 
     # Run Dijkstra (global optimum w.r.t path length) first to know the best baseline
@@ -449,6 +475,32 @@ def main():
                 pass
         else:
             print("Graph is not available for A*")
+    # Run D* Lite
+    if (run_all or sel in ["d*lite", "dstarlite", "dstar", "d*"]):
+        if graph is not None:
+            dl_path, dl_stats = dstar_lite_search(
+                graph, samples,
+                start=np.array(cfg["start"]),
+                goal=np.array(cfg["goal"]),
+                obstacles=obstacles,
+                max_pitch_deg=cfg["max_pitch_deg"],
+                r_min=cfg["r_min"],
+                speed=cfg["speed"],
+                max_roll_deg=cfg["max_roll_deg"],
+                max_yaw_deg=cfg["max_yaw_deg"],
+                start_yaw_deg=cfg.get("start_yaw_deg")
+            )
+            results["D*Lite"] = {"path": dl_path, "stats": dl_stats}
+            try:
+                ps = validate_path(dl_path, obstacles)
+                ks = validate_kinematics_along_path(dl_path, cfg)
+                with open('log.txt', 'a', encoding='utf-8') as f:
+                    kv = {k: len(v) for k, v in (ks.get('violations') or {}).items()}
+                    f.write("[Validation][D*Lite] path_ok={} collides={} kin_violations={}\n".format(ps.get('ok'), ps.get('collides'), kv))
+            except Exception:
+                pass
+        else:
+            print("Graph is not available for D* Lite")
     if (run_all or sel in ["theta*", "theta", "theta-star", "thetastar"]) and graph is not None:
         t_path, t_stats = theta_star_search(
             graph, samples,
@@ -577,10 +629,12 @@ def main():
     a_path = results.get("A*", {}).get("path")
     t_path = results.get("Theta*", {}).get("path")
     lt_path = results.get("LazyTheta*", {}).get("path")
+    dl_path = results.get("D*Lite", {}).get("path")
     d_smooth = results.get("Dijkstra", {}).get("smooth_path")
     a_smooth = results.get("A*", {}).get("smooth_path")
     t_smooth = results.get("Theta*", {}).get("smooth_path")
     lt_smooth = results.get("LazyTheta*", {}).get("smooth_path")
+    dl_smooth = results.get("D*Lite", {}).get("smooth_path")
     # Optional ArduPilot export/upload
     export_meta = None
     if cfg.get("export_ardupilot"):
@@ -594,6 +648,7 @@ def main():
                 ("Theta*", t_path, t_smooth),
                 ("LazyTheta*", lt_path, lt_smooth),
                 ("Dijkstra", d_path, d_smooth),
+                ("D*Lite", dl_path, dl_smooth),
             ]
             key = (preferred_key or "").replace(" ", "").replace("_", "").lower()
             lookup = {
@@ -604,6 +659,8 @@ def main():
                 "lazytheta*": "LazyTheta*",
                 "lazythetastar": "LazyTheta*",
                 "dijkstra": "Dijkstra",
+                "d*lite": "D*Lite",
+                "dstarlite": "D*Lite",
             }
             if key in lookup:
                 target = lookup[key]
@@ -642,19 +699,19 @@ def main():
                 print(f"[ArduPilot] Export failed: {exc}")
         else:
             print("[ArduPilot] No valid path to export.")
-    if d_path or a_path or t_path or lt_path:
+    if d_path or a_path or t_path or lt_path or dl_path:
         viz_mode = (cfg.get("visualization_mode") or "static").lower()
         if viz_mode == "simulation":
             choice = (cfg.get("simulation_algorithm") or "auto").lower()
             use_smooth = bool(cfg.get("simulation_use_smooth"))
-            # Preference order for auto: A* -> Theta* -> LazyTheta* -> Dijkstra
+            # Preference order for auto: A* -> Theta* -> LazyTheta* -> Dijkstra -> D*Lite
             def pick(name, raw, smooth):
                 if use_smooth and smooth is not None and len(smooth) >= 2:
                     return name, smooth
                 return name, raw
             selected_name, selected_path = None, None
             if choice in ["auto", "", None]:
-                for nm, raw, sm in [("A*", a_path, a_smooth), ("Theta*", t_path, t_smooth), ("LazyTheta*", lt_path, lt_smooth), ("Dijkstra", d_path, d_smooth)]:
+                for nm, raw, sm in [("A*", a_path, a_smooth), ("Theta*", t_path, t_smooth), ("LazyTheta*", lt_path, lt_smooth), ("Dijkstra", d_path, d_smooth), ("D*Lite", dl_path, dl_smooth)]:
                     candidate = (sm if use_smooth else raw)
                     if candidate is not None and len(candidate) >= 2:
                         selected_name, selected_path = pick(nm, raw, sm)
@@ -669,6 +726,8 @@ def main():
                     "lazytheta*": ("LazyTheta*", lt_path, lt_smooth),
                     "lazythetastar": ("LazyTheta*", lt_path, lt_smooth),
                     "dijkstra": ("Dijkstra", d_path, d_smooth),
+                    "d*lite": ("D*Lite", dl_path, dl_smooth),
+                    "dstarlite": ("D*Lite", dl_path, dl_smooth),
                 }
                 if key in mapping:
                     nm, raw, sm = mapping[key]
@@ -687,6 +746,7 @@ def main():
                     "Theta*": t_path,
                     "LazyTheta*": lt_path,
                     "Dijkstra": d_path,
+                    "D*Lite": dl_path,
                 }
                 nodes_for_overlay = raw_nodes_map.get(selected_name)
                 # Dynamic mode? prepare replanner callback
@@ -797,8 +857,13 @@ def main():
                                 k=int(cfg["k"]), max_depth=int(cfg["octree_max_depth"]), min_size=float(cfg["octree_min_size"]))
                             new_graph_type = "Octree-dyn"
                         else:
-                            new_samples, new_graph = build_grid(bounds, resolution=(20,20,5), obstacles=active_obs)
-                            new_graph_type = "Grid-dyn"
+                            gres = cfg.get("grid_resolution") or [20, 20, 5]
+                            try:
+                                gres_t = (int(gres[0]), int(gres[1]), int(gres[2]))
+                            except Exception:
+                                gres_t = (20, 20, 5)
+                            new_samples, new_graph = build_grid(bounds, resolution=gres_t, obstacles=active_obs)
+                            new_graph_type = f"Grid-dyn {gres_t}"
 
                         # pick algorithm
                         def _run_global(name):
@@ -832,6 +897,14 @@ def main():
                                                        r_min=cfg["r_min"], speed=cfg["speed"],
                                                        max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
                                                        obstacles=active_obs, start_yaw_deg=cur_yaw_deg)
+                            if name == "D*Lite":
+                                return dstar_lite_search(new_graph, new_samples,
+                                                         start=np.array(cur_pos), goal=np.array(cfg["goal"]),
+                                                         obstacles=active_obs,
+                                                         max_pitch_deg=cfg["max_pitch_deg"],
+                                                         r_min=cfg["r_min"], speed=cfg["speed"],
+                                                         max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                         start_yaw_deg=cur_yaw_deg)
                             return None, {"time": 0.0, "expanded": 0}
 
                         import time as _t
@@ -991,6 +1064,7 @@ def main():
                     theta_path=t_path, lazy_theta_path=lt_path,
                     theta_smooth_path=t_smooth, lazy_theta_smooth_path=lt_smooth,
                     dijkstra_path=d_path, dijkstra_smooth_path=d_smooth,
+                    dstar_path=dl_path, dstar_smooth_path=dl_smooth,
                     local_planner_points=None, algo_label=_desc_label
                 )
         else:
@@ -1004,6 +1078,7 @@ def main():
                 theta_path=t_path, lazy_theta_path=lt_path,
                 theta_smooth_path=t_smooth, lazy_theta_smooth_path=lt_smooth,
                 dijkstra_path=d_path, dijkstra_smooth_path=d_smooth,
+                dstar_path=dl_path, dstar_smooth_path=dl_smooth,
                 local_planner_points=None, algo_label=_desc_label
             )
 

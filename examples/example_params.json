@@ -19,7 +19,7 @@
   "seed": 0,
   "start_yaw_deg": 20.0,
   "show_plot": true,
-  "global_algorithm": "Theta*",
+  "global_algorithm": "D*Lite",
   "optimization_algorithm": "prm",
   "curve_smoothing": "b_spline",
   "curve_num_pts": null,
@@ -28,7 +28,7 @@
   "dubins_arc_samples": null,
   "euler_window": null,
   "euler_samples_per_corner": null,
-  "local_algorithm": "APF",
+  "local_algorithm": "D*Lite",
   "theta_use_cone": true,
   "theta_cone_deg": 90.0,
   "theta_max_los_dist": 3000.0,
@@ -37,6 +37,7 @@
   "lazy_theta_max_los_dist": 3000.0,
   "octree_max_depth": 128,
   "octree_min_size": 10.0,
+  "grid_resolution": [1000, 1000, 500],
   "visualization_mode": "simulation",
   "simulation_dt": 0.1,
   "simulation_algorithm": "auto",
@@ -48,7 +49,7 @@
   "dynamic_mode": "on",
   "dynamic_sensing_range": 10000.0,
   "dynamic_obstacles": [
-    { "time": 10.0, "data": [7500.0, 6000.0, 0.0, 600.0, 3300.0] }
+    { "time": 19.0, "data": [7500.0, 6000.0, 0.0, 600.0, 3300.0] }
   ],
 "obstacles": [
 

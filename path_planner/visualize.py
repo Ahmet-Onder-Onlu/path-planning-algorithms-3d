@@ -18,7 +18,7 @@ from path_planner.utils import (
 from path_planner.graphs.prm import segment_in_obstacle
 
 
-def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal, show_plot=False, params=None, graph_type="PRM", astar_path=None, theta_path=None, lazy_theta_path=None, theta_smooth_path=None, lazy_theta_smooth_path=None, dijkstra_path=None, dijkstra_smooth_path=None, local_planner_points=None, algo_label=None):
+def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal, show_plot=False, params=None, graph_type="PRM", astar_path=None, theta_path=None, lazy_theta_path=None, theta_smooth_path=None, lazy_theta_smooth_path=None, dijkstra_path=None, dijkstra_smooth_path=None, dstar_path=None, dstar_smooth_path=None, local_planner_points=None, algo_label=None):
     """
     Visualize the 3D scene: samples, paths, start/goal
     
@@ -57,6 +57,14 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
             ax.scatter(astar_pts[:, 0], astar_pts[:, 1], astar_pts[:, 2], 
                       s=25, alpha=0.9, color='black', label='A* selected points', 
                       edgecolors='darkgray', linewidth=0.5, marker='o')
+
+    # Show points selected by D* Lite
+    if dstar_path:
+        dsp = np.array(dstar_path)
+        if dsp.size:
+            ax.scatter(dsp[:, 0], dsp[:, 1], dsp[:, 2],
+                       s=22, alpha=0.9, color='purple', label='D*Lite selected points',
+                       edgecolors='white', linewidth=0.5, marker='^')
 
     # Show obstacles (cylinders and/or boxes)
     for obs in obstacles or []:
@@ -166,6 +174,18 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
             ax.plot(dsp[:, 0], dsp[:, 1], dsp[:, 2],
                     '-', linewidth=1.0, alpha=0.95, color='green', label='Dijkstra B-spline')
 
+    # D* Lite path (optional)
+    if dstar_path:
+        ppts = np.array(dstar_path)
+        if ppts.size:
+            ax.plot(ppts[:, 0], ppts[:, 1], ppts[:, 2],
+                    '-', linewidth=1.8, color='purple', label='D*Lite path')
+    if dstar_smooth_path is not None:
+        ps = np.array(dstar_smooth_path)
+        if ps.size:
+            ax.plot(ps[:, 0], ps[:, 1], ps[:, 2],
+                    '--', linewidth=1.0, alpha=0.95, color='magenta', label='D*Lite smooth')
+
     # Axis settings
     ax.set_xlim(bounds[0])
     ax.set_ylim(bounds[1])
@@ -181,6 +201,8 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
     algos = []
     if dijkstra_path is not None:
         algos.append('Dijkstra')
+    if dstar_path is not None:
+        algos.append('D*Lite')
     if astar_path is not None:
         algos.append('A*')
     if theta_path is not None:

@@ -21,7 +21,7 @@ Parametreler: {
   "seed": 0,
   "start_yaw_deg": 20.0,
   "show_plot": true,
-  "global_algorithm": "Theta*",
+  "global_algorithm": "D*Lite",
   "optimization_algorithm": "prm",
   "curve_smoothing": "b_spline",
   "curve_num_pts": null,
@@ -30,7 +30,7 @@ Parametreler: {
   "dubins_arc_samples": null,
   "euler_window": null,
   "euler_samples_per_corner": null,
-  "local_algorithm": "APF",
+  "local_algorithm": "D*Lite",
   "theta_use_cone": true,
   "theta_cone_deg": 90.0,
   "theta_max_los_dist": 3000.0,
@@ -82,11 +82,16 @@ Parametreler: {
   "prm_obstacle_bias_ratio": 0.4,
   "prm_obstacle_sigma_scale": 1.0,
   "octree_obs": false,
+  "grid_resolution": [
+    1000,
+    1000,
+    500
+  ],
   "dynamic_mode": "on",
   "dynamic_sensing_range": 10000.0,
   "dynamic_obstacles": [
     {
-      "time": 10.0,
+      "time": 19.0,
       "data": [
         7500.0,
         6000.0,
@@ -98,69 +103,20 @@ Parametreler: {
   ]
 }
 
-Graf olusturma suresi: 2.614s
-Secilen algoritma: Theta*
+Graf olusturma suresi: 2.426s
+Secilen algoritma: D*Lite
 Optimizasyon algoritmasi: prm
 Egri yumusatma: b_spline
-Lokal algoritma: APF
+Lokal algoritma: D*Lite
 
--- Theta* --
-Arama suresi: 1.435s
-Genisletilen dugum sayisi: 996
-Ham yol uzunlugu: 11471.67 m
-Yumusatilmis yol uzunlugu: 11486.74 m
+-- D*Lite --
+Arama suresi: 0.084s
+Genisletilen dugum sayisi: 84
+Ham yol uzunlugu: 13644.76 m
+Yumusatilmis yol uzunlugu: 13709.97 m
 -- Reddedilen kenarlar --
-  3000->1816 : std:pitch 33.4>12.0
-  3000->1744 : std:pitch 27.8>12.0
-  3000->1368 : std:pitch 69.4>12.0
-  3000->1218 : std:pitch 42.5>12.0
-  3000->1819 : std:yaw 36.0>30.0
-  3000->1575 : std:pitch 35.0>12.0
-  3000->1626 : std:yaw 52.4>30.0
-  3000->2600 : std:pitch 25.0>12.0
-  3000->1900 : std:pitch 17.3>12.0
-  3000->1764 : std:pitch 65.0>12.0
-  3000->2654 : std:pitch 79.4>12.0
-  3000->1571 : std:pitch 41.9>12.0
-  3000->2601 : std:yaw 39.4>30.0
-  3000->2091 : std:pitch 19.8>12.0
-  3000->2604 : std:pitch 20.4>12.0
-  3000->2097 : std:pitch 40.6>12.0
-  3000->2897 : std:pitch 12.3>12.0
-  2969->1816 : std:pitch 19.8>12.0
-  2969->1744 : std:pitch 45.8>12.0
-  2969->2988 : std:pitch 13.1>12.0
-  2969->1819 : std:pitch 14.9>12.0
-  3000->1819 : skip:yaw 36.0>30.0
-  2969->1218 : std:pitch 65.0>12.0
-  3000->1218 : skip:pitch 42.5>12.0
-  2969->1368 : std:pitch 71.1>12.0
-  2969->1575 : std:pitch 47.7>12.0
-  3000->1575 : skip:pitch 35.0>12.0
-  2969->1626 : std:yaw 36.4>30.0
-  2969->2600 : std:pitch 34.4>12.0
-  3000->2600 : skip:pitch 25.0>12.0
-  2969->1900 : std:pitch 22.0>12.0
-  2969->1560 : std:pitch 13.8>12.0
-  3000->2601 : skip:yaw 39.4>30.0
-  2969->2091 : std:pitch 25.7>12.0
-  3000->2091 : skip:pitch 19.8>12.0
-  2969->1571 : std:pitch 53.5>12.0
-  3000->1571 : skip:pitch 41.9>12.0
-  2969->1764 : std:pitch 82.5>12.0
-  3000->1764 : skip:pitch 65.0>12.0
-  2969->2604 : std:pitch 25.0>12.0
-  3000->2604 : skip:pitch 20.4>12.0
-  2969->2897 : std:pitch 14.8>12.0
-  3000->2897 : skip:pitch 12.3>12.0
-  2969->2654 : std:pitch 82.4>12.0
-  3000->2654 : skip:pitch 79.4>12.0
-  2969->1355 : std:pitch 18.7>12.0
-  2969->2650 : std:pitch 24.0>12.0
-  3000->2650 : skip:pitch 19.4>12.0
-  2969->2097 : std:pitch 46.7>12.0
-  3000->2097 : skip:pitch 40.6>12.0
 
-[Dynamic Replan #1] pos=(2913.3, 2671.8, 539.4) yaw=36.2°
-  Local(APF) failed time=5.0 ms
-  Global(Theta*) failed time=8.0 ms
+[Dynamic Replan #1] pos=(5833.7, 4736.6, 366.2) yaw=37.0°
+  Local(D*Lite) failed time=0.0 ms
+  Global(D*Lite) time=282.0 ms raw_len=7696.01 m
+  Global(D*Lite) smooth_len=7898.01 m
