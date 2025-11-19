@@ -1004,9 +1004,9 @@ def main():
                             except Exception:
                                 pass
                         # Use global path; report local status
-                        lid = "NONE"
+                        lid = local_alg or "Global-only"
                         if local_alg and (lp_path is None or len(lp_path) < 2):
-                            lid = "FAILED"
+                            lid = f"{local_alg}(failed)"
                         meta = {
                             "local_algo_used": lid,
                             "local_points": (lp_path if lid == "NONE" and lp_path is not None else None),
@@ -1019,7 +1019,7 @@ def main():
                         "obstacles": cfg.get("dynamic_obstacles") or []
                     }
                     # Build meta label including global/local and smoothing for title/legend
-                    _local_used = None
+                    _local_used = cfg.get("local_algorithm") or "Global-only"
                     _smooth_name = (cfg.get("curve_smoothing") or "off")
                     _algo_label = f"Global: {cfg['global_algorithm']} | Local: {_local_used or 'NONE'} | Smoothing: {_smooth_name}"
                     animate_dynamic_simulation(
@@ -1034,7 +1034,7 @@ def main():
                         algo_meta={"algo_label": _algo_label, "local_algo_used": _local_used}
                     )
                 else:
-                    _local_used = None
+                    _local_used = cfg.get("local_algorithm") or "Global-only"
                     _smooth_name = (cfg.get("curve_smoothing") or "off")
                     _algo_label = f"Global: {cfg['global_algorithm']} | Local: {_local_used or 'NONE'} | Smoothing: {_smooth_name}"
                     animate_simulation(
@@ -1054,7 +1054,7 @@ def main():
                     )
             else:
                 print("Simülasyon için uygun yol bulunamadı; statik görselleştirme kullanılıyor.")
-                _desc_label = f"Global: {cfg['global_algorithm']} | Local: NONE | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"
+                _desc_label = f"Global: {cfg['global_algorithm']} | Local: {(cfg.get('local_algorithm') or 'Global-only')} | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"
                 plot_3d_scene(
                     bounds, obstacles, samples,
                     raw_path=a_path, smooth_path=a_smooth,
@@ -1068,7 +1068,7 @@ def main():
                     local_planner_points=None, algo_label=_desc_label
                 )
         else:
-            _desc_label = f"Global: {cfg['global_algorithm']} | Local: NONE | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"
+            _desc_label = f"Global: {cfg['global_algorithm']} | Local: {(cfg.get('local_algorithm') or 'Global-only')} | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"
             plot_3d_scene(
                 bounds, obstacles, samples,
                 raw_path=a_path, smooth_path=a_smooth,

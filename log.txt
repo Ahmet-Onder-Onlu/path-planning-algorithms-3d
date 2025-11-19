@@ -103,20 +103,20 @@ Parametreler: {
   ]
 }
 
-Graf olusturma suresi: 2.426s
+Graf olusturma suresi: 2.443s
 Secilen algoritma: D*Lite
 Optimizasyon algoritmasi: prm
 Egri yumusatma: b_spline
 Lokal algoritma: D*Lite
 
 -- D*Lite --
-Arama suresi: 0.084s
-Genisletilen dugum sayisi: 84
-Ham yol uzunlugu: 13644.76 m
-Yumusatilmis yol uzunlugu: 13709.97 m
+Arama suresi: 0.074s
+Genisletilen dugum sayisi: 67
+Ham yol uzunlugu: 13688.00 m
+Yumusatilmis yol uzunlugu: 13774.71 m
 -- Reddedilen kenarlar --
 
-[Dynamic Replan #1] pos=(5833.7, 4736.6, 366.2) yaw=37.0°
+[Dynamic Replan #1] pos=(5472.4, 5018.9, 938.8) yaw=36.9°
   Local(D*Lite) failed time=0.0 ms
-  Global(D*Lite) time=282.0 ms raw_len=7696.01 m
-  Global(D*Lite) smooth_len=7898.01 m
+  Global(D*Lite) time=195.7 ms raw_len=7304.90 m
+  Global(D*Lite) smooth_len=7471.51 m

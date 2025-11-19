@@ -18,6 +18,32 @@ from path_planner.utils import (
 from path_planner.graphs.prm import segment_in_obstacle
 
 
+def _clean_obstacles(obstacles):
+    """Return only numeric obstacles (cylinder or box)."""
+    clean = []
+    for obs in obstacles or []:
+        try:
+            arr = np.asarray(obs, dtype=float).reshape(-1)
+        except Exception:
+            continue
+        if arr.size >= 5:
+            clean.append(arr.tolist())
+    return clean
+
+
+def _clean_points(seq):
+    """Return list of 3D points that can be converted to float."""
+    pts = []
+    for p in seq or []:
+        try:
+            q = np.asarray(p, dtype=float).reshape(-1)
+            if q.size >= 3:
+                pts.append((float(q[0]), float(q[1]), float(q[2])))
+        except Exception:
+            continue
+    return pts
+
+
 def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal, show_plot=False, params=None, graph_type="PRM", astar_path=None, theta_path=None, lazy_theta_path=None, theta_smooth_path=None, lazy_theta_smooth_path=None, dijkstra_path=None, dijkstra_smooth_path=None, dstar_path=None, dstar_smooth_path=None, local_planner_points=None, algo_label=None):
     """
     Visualize the 3D scene: samples, paths, start/goal
@@ -38,9 +64,12 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
     fig = plt.figure(figsize=(12, 8))
     ax = fig.add_subplot(111, projection='3d')
     
+    obstacles = _clean_obstacles(obstacles)
+    samples = _clean_points(samples)
+
     # Show PRM samples
     if samples:
-        pts = np.array(samples)
+        pts = np.array(samples, dtype=float)
         if pts.size:
             ax.scatter(pts[:, 0], pts[:, 1], pts[:, 2], 
                       s=6, alpha=0.25, color='red', label='PRM samples')
@@ -97,14 +126,14 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
 
     # Show raw path (line only; points will be shown as black markers below)
     if raw_path:
-        rp = np.array(raw_path)
+        rp = np.array(_clean_points(raw_path), dtype=float)
         ax.plot(rp[:, 0], rp[:, 1], rp[:, 2], 
                '-', linewidth=1.5, 
                color='orange', label='Raw path')
 
     # Show smoothed path (final path in green) — keep thin
     if smooth_path is not None:
-        sp = np.array(smooth_path)
+        sp = np.array(_clean_points(smooth_path), dtype=float)
         ax.plot(sp[:, 0], sp[:, 1], sp[:, 2], 
                '-', linewidth=1.0, alpha=0.95, color='green', label='Smoothed (final)')
 
@@ -126,7 +155,7 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
 
     # Theta* path (optional) — line + black nodes
     if theta_path:
-        t_pts = np.array(theta_path)
+        t_pts = np.array(_clean_points(theta_path), dtype=float)
         if t_pts.size:
             ax.plot(t_pts[:, 0], t_pts[:, 1], t_pts[:, 2],
                     '-', linewidth=1.5,
@@ -136,14 +165,14 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
                        edgecolors='darkgray', linewidth=0.5, marker='o')
     # Theta* smoothed path
     if theta_smooth_path is not None:
-        tsp = np.array(theta_smooth_path)
+        tsp = np.array(_clean_points(theta_smooth_path), dtype=float)
         if tsp.size:
             ax.plot(tsp[:, 0], tsp[:, 1], tsp[:, 2],
                     '-', linewidth=1.0, alpha=0.95, color='green', label='Theta* B-spline')
 
     # Lazy Theta* path (optional) — line + black nodes
     if lazy_theta_path:
-        lt_pts = np.array(lazy_theta_path)
+        lt_pts = np.array(_clean_points(lazy_theta_path), dtype=float)
         if lt_pts.size:
             ax.plot(lt_pts[:, 0], lt_pts[:, 1], lt_pts[:, 2],
                     '-', linewidth=1.5,
@@ -153,7 +182,7 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
                        edgecolors='darkgray', linewidth=0.5, marker='o')
     # Lazy Theta* smoothed path
     if lazy_theta_smooth_path is not None:
-        ltsp = np.array(lazy_theta_smooth_path)
+        ltsp = np.array(_clean_points(lazy_theta_smooth_path), dtype=float)
         if ltsp.size:
             ax.plot(ltsp[:, 0], ltsp[:, 1], ltsp[:, 2],
                     '-', linewidth=1.0, alpha=0.95, color='green', label='Lazy Theta* B-spline')
