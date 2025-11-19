@@ -1,19 +1,13 @@
 """
 Local planners for reactive/dynamic navigation in 3D.
-
-Exposes simple interfaces used by the simulation's dynamic replanning hook.
-
-Available planners:
-- APF / PPF (piecewise potential field)
-- Improved DWA (dynamic window approach)
-- Wrappers around global planners (A*, Theta*, etc.)
 """
 from typing import Optional, Tuple, List
 
 import numpy as np
 
-from .apf import plan_apf_path
-from .dwa import plan_dwa_path
+from .ppf import plan_ppf_path
+from .improved_dwa import plan_improved_dwa_path
+from .dubins_vfh import plan_dubins_vfh_path
 
 from path_planner.global_paths.astar_kinematic import astar_search
 from path_planner.global_paths.dijkstra import dijkstra_search
@@ -105,28 +99,16 @@ def plan_local_path(name: str,
                     params: dict,
                     graph=None,
                     samples=None):
-    """Dispatch to a local planner by name.
-
-    Args:
-        name: planner id (e.g., "apf")
-        start_xyz: (x,y,z) tuple
-        goal_xyz: (x,y,z) tuple
-        bounds: [[xmin,xmax],[ymin,ymax],[zmin,zmax]]
-        obstacles: list of obstacles (cylinders or AABBs)
-        params: dictionary with relevant fields (speed, r_min, limits, etc.)
-
-    Returns:
-        path (list of (x,y,z)) or None if failed.
-        nodes/debug list (optional), can be None.
-    """
+    """Dispatch to a local planner by name."""
     key = (name or "").strip().lower().replace(" ", "").replace("_", "")
     if key in ("apf", "ppf"):
-        return plan_apf_path(start_xyz, goal_xyz, bounds, obstacles, params), None
-    if key in ("dwa", "improveddwa", "dwa_improved"):
-        return plan_dwa_path(start_xyz, goal_xyz, bounds, obstacles, params), None
+        return plan_ppf_path(start_xyz, goal_xyz, bounds, obstacles, params), None
+    if key in ("dwa", "improveddwa", "dwaimproved"):
+        return plan_improved_dwa_path(start_xyz, goal_xyz, bounds, obstacles, params), None
+    if key in ("vfh", "dubinsvfh"):
+        return plan_dubins_vfh_path(start_xyz, goal_xyz, bounds, obstacles, params), None
 
     if key in GRAPH_PLANNERS or key in ("dubinsa*", "dubins-a*", "dubins"):
         path = _global_wrapper(key, start_xyz, goal_xyz, obstacles, params, graph=graph, samples=samples)
         return path, None
     return None, None
-

@@ -30,7 +30,7 @@ Parametreler: {
   "dubins_arc_samples": null,
   "euler_window": null,
   "euler_samples_per_corner": null,
-  "local_algorithm": "ImprovedDWA",
+  "local_algorithm": "D*Lite",
   "theta_use_cone": true,
   "theta_cone_deg": 90.0,
   "theta_max_los_dist": 3000.0,
@@ -100,25 +100,40 @@ Parametreler: {
         3300.0
       ]
     }
-  ]
+  ],
+  "local_corridor_enable": false,
+  "local_corridor_mode": "bubble",
+  "local_corridor_radius": 900.0,
+  "local_corridor_margin": 200.0,
+  "local_corridor_min_radius": 200.0,
+  "local_corridor_bezier_segments": 4,
+  "local_target_enable": false,
+  "local_target_lookahead": 1800.0,
+  "local_target_spacing": 900.0,
+  "local_target_multi_step": 3,
+  "latency_path_following_mode": "vfg",
+  "latency_path_following_gain": 0.35,
+  "latency_predictive_enable": false,
+  "latency_predict_delay": 2.0,
+  "latency_predict_horizon": 2.0
 }
 
-Graf olusturma suresi: 2.374s
+Graf olusturma suresi: 2.425s
 Secilen algoritma: D*Lite
 Optimizasyon algoritmasi: prm
 Egri yumusatma: b_spline
-Lokal algoritma: ImprovedDWA
+Lokal algoritma: D*Lite
 
 -- D*Lite --
-Arama suresi: 0.068s
-Genisletilen dugum sayisi: 73
-Ham yol uzunlugu: 13638.56 m
-Yumusatilmis yol uzunlugu: 13707.15 m
+Arama suresi: 0.049s
+Genisletilen dugum sayisi: 54
+Ham yol uzunlugu: 13604.06 m
+Yumusatilmis yol uzunlugu: 13649.05 m
 -- Reddedilen kenarlar --
 
-[Dynamic Replan #1] pos=(2900.9, 2681.0, 28.4) yaw=35.8°
-  Local(ImprovedDWA) time=5.3 ms raw_len=1600.00 m
-  Local(ImprovedDWA) smooth_len=1600.00 m
-  Global(D*Lite) time=503.0 ms raw_len=10802.12 m
-  Global(D*Lite) smooth_len=11068.53 m
-  Decision: using Local path (shorter smoothed)
+[Dynamic Replan #1] pos=(2881.5, 2695.3, 539.4) yaw=42.9°
+  Latency[vfg] target=(4200.6, 3901.2, 725.5) cross_track=8.8 m
+  Local(D*Lite)[graph] time=203.5 ms raw_len=11689.01 m
+  Local(D*Lite) smooth_len=12099.36 m
+  Global(D*Lite) time=193.5 ms raw_len=10205.80 m
+  Global(D*Lite) smooth_len=10311.14 m

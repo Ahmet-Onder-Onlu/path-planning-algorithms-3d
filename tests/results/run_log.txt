@@ -1,0 +1,45 @@
+
+=== Batch run @ 2025-11-19 14:08:10.539596 ===
+[OK] Dijkstra_PPF
+[OK] Dijkstra_ImprovedDWA (no animation)
+[OK] Dijkstra_DubinsVFH (no animation)
+[OK] Dijkstra_None (no animation)
+[OK] Astar_PPF (no animation)
+[FAIL] Astar_ImprovedDWA: Command '['python', 'run.py', '--params', 'tests\\tmp_Astar_ImprovedDWA.json', '--show_plot', 'false']' returned non-zero exit status 3221225477.
+[OK] Astar_DubinsVFH (no animation)
+[OK] Astar_None (no animation)
+[FAIL] Thetastar_PPF: Command '['python', 'run.py', '--params', 'tests\\tmp_Thetastar_PPF.json', '--show_plot', 'false']' returned non-zero exit status 3221225477.
+[FAIL] Thetastar_ImprovedDWA: Command '['python', 'run.py', '--params', 'tests\\tmp_Thetastar_ImprovedDWA.json', '--show_plot', 'false']' returned non-zero exit status 1.
+[FAIL] Thetastar_DubinsVFH: Command '['python', 'run.py', '--params', 'tests\\tmp_Thetastar_DubinsVFH.json', '--show_plot', 'false']' returned non-zero exit status 1.
+[FAIL] Thetastar_None: Command '['python', 'run.py', '--params', 'tests\\tmp_Thetastar_None.json', '--show_plot', 'false']' returned non-zero exit status 3221225477.
+[FAIL] LazyThetastar_PPF: Command '['python', 'run.py', '--params', 'tests\\tmp_LazyThetastar_PPF.json', '--show_plot', 'false']' returned non-zero exit status 1.
+[FAIL] LazyThetastar_ImprovedDWA: Command '['python', 'run.py', '--params', 'tests\\tmp_LazyThetastar_ImprovedDWA.json', '--show_plot', 'false']' returned non-zero exit status 3221225477.
+[FAIL] LazyThetastar_DubinsVFH: Command '['python', 'run.py', '--params', 'tests\\tmp_LazyThetastar_DubinsVFH.json', '--show_plot', 'false']' returned non-zero exit status 1.
+[FAIL] LazyThetastar_None: Command '['python', 'run.py', '--params', 'tests\\tmp_LazyThetastar_None.json', '--show_plot', 'false']' returned non-zero exit status 1.
+[FAIL] DstarLite_PPF: Command '['python', 'run.py', '--params', 'tests\\tmp_DstarLite_PPF.json', '--show_plot', 'false']' returned non-zero exit status 1.
+
+=== Batch run @ 2025-11-19 14:33:20.406668 ===
+[OK] Dijkstra_PPF (no animation)
+[OK] Dijkstra_ImprovedDWA (no animation)
+[OK] Dijkstra_DubinsVFH (no animation)
+[OK] Dijkstra_None (no animation)
+[OK] Astar_PPF (no animation)
+[OK] Astar_ImprovedDWA (no animation)
+[OK] Astar_DubinsVFH (no animation)
+[OK] Astar_None (no animation)
+[OK] Thetastar_PPF
+[OK] Thetastar_ImprovedDWA
+[OK] Thetastar_DubinsVFH
+[OK] Thetastar_None
+[FAIL] LazyThetastar_PPF: Command '['python', 'run.py', '--params', 'tests\\tmp_LazyThetastar_PPF.json', '--show_plot', 'false']' returned non-zero exit status 3221225477.
+[FAIL] LazyThetastar_ImprovedDWA: Command '['python', 'run.py', '--params', 'tests\\tmp_LazyThetastar_ImprovedDWA.json', '--show_plot', 'false']' returned non-zero exit status 3221225477.
+[OK] LazyThetastar_DubinsVFH
+[FAIL] LazyThetastar_None: Command '['python', 'run.py', '--params', 'tests\\tmp_LazyThetastar_None.json', '--show_plot', 'false']' returned non-zero exit status 1.
+[FAIL] DstarLite_PPF: Command '['python', 'run.py', '--params', 'tests\\tmp_DstarLite_PPF.json', '--show_plot', 'false']' returned non-zero exit status 3221225477.
+[OK] DstarLite_ImprovedDWA
+[OK] DstarLite_DubinsVFH
+[OK] DstarLite_None
+[OK] Dubins-Astar_PPF (no animation)
+[OK] Dubins-Astar_ImprovedDWA (no animation)
+[OK] Dubins-Astar_DubinsVFH (no animation)
+[OK] Dubins-Astar_None (no animation)

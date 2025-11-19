@@ -27,6 +27,7 @@ from path_planner.curves.dubins import dubins_smooth
 from path_planner.curves.euler_spiral import euler_spiral_smooth
 from path_planner.visualize import plot_3d_scene
 from path_planner.local_planner import plan_local_path
+from path_planner.integration.local_context import LocalPlannerContext
 from path_planner.utils import path_length, validate_graph, validate_path, validate_kinematics_along_path
 
 def parse_args():
@@ -166,6 +167,22 @@ def load_params(args):
         "dynamic_mode": cfg.get("dynamic_mode"),
         "dynamic_sensing_range": cfg.get("dynamic_sensing_range"),
         "dynamic_obstacles": cfg.get("dynamic_obstacles"),
+        # Local planning coordination toggles
+        "local_corridor_enable": cfg.get("local_corridor_enable"),
+        "local_corridor_mode": cfg.get("local_corridor_mode"),
+        "local_corridor_radius": cfg.get("local_corridor_radius"),
+        "local_corridor_margin": cfg.get("local_corridor_margin"),
+        "local_corridor_min_radius": cfg.get("local_corridor_min_radius"),
+        "local_corridor_bezier_segments": cfg.get("local_corridor_bezier_segments"),
+        "local_target_enable": cfg.get("local_target_enable"),
+        "local_target_lookahead": cfg.get("local_target_lookahead"),
+        "local_target_spacing": cfg.get("local_target_spacing"),
+        "local_target_multi_step": cfg.get("local_target_multi_step"),
+        "latency_path_following_mode": cfg.get("latency_path_following_mode"),
+        "latency_path_following_gain": cfg.get("latency_path_following_gain"),
+        "latency_predictive_enable": cfg.get("latency_predictive_enable"),
+        "latency_predict_delay": cfg.get("latency_predict_delay"),
+        "latency_predict_horizon": cfg.get("latency_predict_horizon"),
     }
 
     # CLI overrides for grid resolution
@@ -767,6 +784,7 @@ def main():
                 sim_speed = float(cfg.get("simulation_speed_override") or cfg["speed"])
                 agent_kind = (cfg.get("simulation_agent") or "uav").lower()
                 uav_scale = float(cfg.get("simulation_uav_scale") or 200.0)
+                local_context = LocalPlannerContext(selected_path, cfg, obstacles)
                 # Always overlay the raw nodes of the selected global algorithm
                 raw_nodes_map = {
                     "A*": a_path,
@@ -789,6 +807,7 @@ def main():
                         nonlocal samples, graph_type
                         nonlocal opt_alg
                         nonlocal event_counter
+                        nonlocal local_context
                         event_counter += 1
                         ev_id = event_counter
                         # Open log in append mode
@@ -800,6 +819,21 @@ def main():
                                 pass
                         _log_line("")
                         _log_line(f"[Dynamic Replan #{ev_id}] pos={tuple(map(lambda v: round(float(v),1), cur_pos))} yaw={cur_yaw_deg:.1f}°")
+                        if local_context is not None:
+                            local_context.update_obstacles(active_obs)
+                        plan_start = tuple(cur_pos)
+                        plan_goal = tuple(cfg["goal"])
+                        subtargets_override = None
+                        corridor_payload = None
+                        if local_context is not None:
+                            plan_start = tuple(local_context.prepare_start_state(cur_pos, cur_yaw_deg, sim_speed))
+                            plan_goal = tuple(local_context.choose_local_target(plan_start))
+                            subtargets_override = local_context.subtargets(plan_start) or None
+                            corridor_payload = local_context.corridor_payload()
+                        plan_start_tuple = tuple(plan_start)
+                        plan_goal_tuple = tuple(plan_goal)
+
+
                         # 1) Try local planner first (APF / DWA / graph-based wrappers)
                         local_alg = (cfg.get('local_algorithm') or '').strip()
                         lp_path = None
@@ -811,17 +845,29 @@ def main():
                         local_params = dict(cfg)
                         local_params['current_yaw_deg'] = cur_yaw_deg
                         local_params['current_speed'] = sim_speed
+                        if subtargets_override:
+                            local_params['local_subtargets'] = subtargets_override
+                        if corridor_payload:
+                            local_params['safe_flight_corridor'] = corridor_payload
                         if local_alg:
                             try:
                                 import time as _t
                                 t0l = _t.perf_counter()
-                                lp_path, lp_nodes = plan_local_path(local_alg, cur_pos, tuple(cfg['goal']), bounds, active_obs, local_params)
+                                lp_path, lp_nodes = plan_local_path(local_alg, plan_start_tuple, plan_goal_tuple, bounds, active_obs, local_params)
                                 tl = (_t.perf_counter() - t0l)
                                 if lp_path is not None and len(lp_path) >= 2:
-                                    from path_planner.utils import path_length as _plen
-                                    lp_raw_len = _plen(lp_path)
-                                    local_used_flag = local_alg
-                                    _log_line(f"  Local({local_alg}) time={tl*1000.0:.1f} ms raw_len={lp_raw_len:.2f} m")
+                                    if local_context is not None:
+                                        lp_path, directive = local_context.post_process_local_path(plan_start_tuple, lp_path)
+                                        if directive is not None:
+                                            tgt = tuple(round(float(v), 1) for v in directive.target)
+                                            _log_line(f"  Latency[{directive.mode}] target={tgt} cross_track={directive.cross_track_error:.1f} m")
+                                    if lp_path is not None and len(lp_path) >= 2:
+                                        from path_planner.utils import path_length as _plen
+                                        lp_raw_len = _plen(lp_path)
+                                        local_used_flag = local_alg
+                                        _log_line(f"  Local({local_alg}) time={tl*1000.0:.1f} ms raw_len={lp_raw_len:.2f} m")
+                                    else:
+                                        _log_line(f"  Local({local_alg}) rejected by corridor/latency constraints")
                                 else:
                                     _log_line(f"  Local({local_alg}) failed time={tl*1000.0:.1f} ms")
                                 if lp_path is not None and len(lp_path) >= 2 and use_smooth and (cfg.get('curve_smoothing') or '').strip():
@@ -901,13 +947,21 @@ def main():
                             try:
                                 import time as _t
                                 t0l = _t.perf_counter()
-                                lp_path, lp_nodes = plan_local_path(local_alg, cur_pos, tuple(cfg["goal"]), bounds, active_obs, local_params, graph=new_graph, samples=new_samples)
+                                lp_path, lp_nodes = plan_local_path(local_alg, plan_start_tuple, plan_goal_tuple, bounds, active_obs, local_params, graph=new_graph, samples=new_samples)
                                 tl = (_t.perf_counter() - t0l)
                                 if lp_path is not None and len(lp_path) >= 2:
-                                    from path_planner.utils import path_length as _plen
-                                    lp_raw_len = _plen(lp_path)
-                                    local_used_flag = local_alg
-                                    _log_line(f"  Local({local_alg})[graph] time={tl*1000.0:.1f} ms raw_len={lp_raw_len:.2f} m")
+                                    if local_context is not None:
+                                        lp_path, directive = local_context.post_process_local_path(plan_start_tuple, lp_path)
+                                        if directive is not None:
+                                            tgt = tuple(round(float(v), 1) for v in directive.target)
+                                            _log_line(f"  Latency[{directive.mode}] target={tgt} cross_track={directive.cross_track_error:.1f} m")
+                                    if lp_path is not None and len(lp_path) >= 2:
+                                        from path_planner.utils import path_length as _plen
+                                        lp_raw_len = _plen(lp_path)
+                                        local_used_flag = local_alg
+                                        _log_line(f"  Local({local_alg})[graph] time={tl*1000.0:.1f} ms raw_len={lp_raw_len:.2f} m")
+                                    else:
+                                        _log_line(f"  Local({local_alg})[graph] rejected by corridor/latency constraints")
                                 else:
                                     _log_line(f"  Local({local_alg})[graph] failed time={tl*1000.0:.1f} ms")
                             except Exception as exc:
@@ -964,13 +1018,13 @@ def main():
                         def _run_global(name):
                             if name == "A*":
                                 return astar_search(new_graph, new_samples,
-                                                    start=np.array(cur_pos), goal=np.array(cfg["goal"]),
+                                                    start=np.array(plan_start_tuple), goal=np.array(plan_goal_tuple),
                                                     r_min=cfg["r_min"], speed=cfg["speed"],
                                                     max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
                                                     obstacles=active_obs, start_yaw_deg=cur_yaw_deg)
                             if name == "Theta*":
                                 return theta_star_search(new_graph, new_samples,
-                                                         start=np.array(cur_pos), goal=np.array(cfg["goal"]),
+                                                         start=np.array(plan_start_tuple), goal=np.array(plan_goal_tuple),
                                                          r_min=cfg["r_min"], speed=cfg["speed"],
                                                          max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
                                                          obstacles=active_obs, start_yaw_deg=cur_yaw_deg,
@@ -979,7 +1033,7 @@ def main():
                                                          max_los_dist=cfg.get("theta_max_los_dist"))
                             if name == "LazyTheta*":
                                 return lazy_theta_star_search(new_graph, new_samples,
-                                                             start=np.array(cur_pos), goal=np.array(cfg["goal"]),
+                                                             start=np.array(plan_start_tuple), goal=np.array(plan_goal_tuple),
                                                              r_min=cfg["r_min"], speed=cfg["speed"] ,
                                                              max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
                                                              obstacles=active_obs, start_yaw_deg=cur_yaw_deg,
@@ -988,13 +1042,13 @@ def main():
                                                              max_los_dist=cfg.get("lazy_theta_max_los_dist"))
                             if name == "Dijkstra":
                                 return dijkstra_search(new_graph, new_samples,
-                                                       start=np.array(cur_pos), goal=np.array(cfg["goal"]),
+                                                       start=np.array(plan_start_tuple), goal=np.array(plan_goal_tuple),
                                                        r_min=cfg["r_min"], speed=cfg["speed"],
                                                        max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
                                                        obstacles=active_obs, start_yaw_deg=cur_yaw_deg)
                             if name == "D*Lite":
                                 return dstar_lite_search(new_graph, new_samples,
-                                                         start=np.array(cur_pos), goal=np.array(cfg["goal"]),
+                                                         start=np.array(plan_start_tuple), goal=np.array(plan_goal_tuple),
                                                          obstacles=active_obs,
                                                          max_pitch_deg=cfg["max_pitch_deg"],
                                                          r_min=cfg["r_min"], speed=cfg["speed"],
@@ -1030,6 +1084,8 @@ def main():
                             meta = {"local_algo_used": "FAILED", "local_points": None,
                                     "algo_label": f"Global: {selected_name} | Local: FAILED | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"}
                             return None, None, meta
+                        if local_context is not None and new_raw_path is not None and len(new_raw_path) >= 2:
+                            local_context.update_global_path(new_raw_path)
                         # Optional smoothing for display
                         final_path = new_raw_path
                         if use_smooth and (cfg.get("curve_smoothing") or "").strip():

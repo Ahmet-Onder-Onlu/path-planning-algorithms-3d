@@ -28,7 +28,7 @@
   "dubins_arc_samples": null,
   "euler_window": null,
   "euler_samples_per_corner": null,
-  "local_algorithm": "ImprovedDWA",
+  "local_algorithm": "D*Lite",
   "theta_use_cone": true,
   "theta_cone_deg": 90.0,
   "theta_max_los_dist": 3000.0,
@@ -51,6 +51,21 @@
   "dynamic_obstacles": [
     { "time": 10.0, "data": [7500.0, 6000.0, 0.0, 600.0, 3300.0] }
   ],
+  "local_corridor_enable": false,
+  "local_corridor_mode": "bubble",
+  "local_corridor_radius": 900.0,
+  "local_corridor_margin": 200.0,
+  "local_corridor_min_radius": 200.0,
+  "local_corridor_bezier_segments": 4,
+  "local_target_enable": false,
+  "local_target_lookahead": 1800.0,
+  "local_target_spacing": 900.0,
+  "local_target_multi_step": 3,
+  "latency_path_following_mode": "vfg",
+  "latency_path_following_gain": 0.35,
+  "latency_predictive_enable": false,
+  "latency_predict_delay": 2.0,
+  "latency_predict_horizon": 2.0,
 "obstacles": [
 
   [

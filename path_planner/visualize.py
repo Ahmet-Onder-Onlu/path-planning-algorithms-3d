@@ -657,13 +657,15 @@ def animate_simulation(bounds, obstacles, samples,
     # Info box
     info = ax.text2D(0.01, 0.02, "", transform=ax.transAxes, fontsize=10, family='monospace',
                      bbox=dict(boxstyle='round,pad=0.5', facecolor='white', alpha=0.8))
+    frame_indices = list(range(len(positions)))
 
     def update(i):
-        x, y, z = positions[i]
-        # Agent glyph
+        if not frame_indices:
+            return agent_line, head_line, info
+        idx = max(0, min(int(i), frame_indices[-1]))
+        x, y, z = positions[idx]
         if agent_type.lower() == 'uav' and uav_mesh is not None:
-            # Build rotated/scaled faces around (x,y,z)
-            R = _rot_matrix(math.radians(yaw[i]), math.radians(pitch[i]), math.radians(roll[i]))
+            R = _rot_matrix(math.radians(yaw[idx]), math.radians(pitch[idx]), math.radians(roll[idx]))
             base_faces = _base_uav_faces()
             world_faces = []
             for tri in base_faces:
@@ -671,15 +673,12 @@ def animate_simulation(bounds, obstacles, samples,
                 tri_rot = (R @ tri_arr.T).T + np.array([x, y, z])
                 world_faces.append(tri_rot)
             uav_mesh.set_verts(world_faces)
-            # Hide point marker when mesh used
             agent_line.set_data([], [])
             agent_line.set_3d_properties([])
         else:
             agent_line.set_data([x], [y])
             agent_line.set_3d_properties([z])
-
-        # Heading line forward estimate using next point
-        j = min(i + 1, len(positions) - 1)
+        j = min(idx + 1, len(positions) - 1)
         dx = positions[j][0] - x
         dy = positions[j][1] - y
         dz = positions[j][2] - z
@@ -688,24 +687,17 @@ def animate_simulation(bounds, obstacles, samples,
         hx, hy, hz = x + scale * dx / norm, y + scale * dy / norm, z + scale * dz / norm
         head_line.set_data([x, hx], [y, hy])
         head_line.set_3d_properties([z, hz])
-
         info_str = (
-            f"t={times[i]:5.2f}s  v={speed:.1f} m/s\n"
-            f"yaw={yaw[i]:6.1f}°  pitch={pitch[i]:5.1f}°  roll={roll[i]:5.1f}°"
+            f"t = {times[idx]:5.2f}s   v = {speed:.1f} m/s\n"
+            f"yaw = {yaw[idx]:6.1f} deg   pitch = {pitch[idx]:5.1f} deg   roll = {roll[idx]:5.1f} deg"
         )
-        # Override with clearer UI text in axes coordinates
-        _planning = "\n[Replanning…]" if planning_inflight else ""
-        info_str = (f"t = {tnow:5.2f}s   v = {speed:.1f} m/s\n"
-                    f"yaw = {yaw_deg[step] if step < len(yaw_deg) else 0.0:6.1f}   "
-                    f"pitch = {pitch_deg[step] if step < len(pitch_deg) else 0.0:5.1f}   "
-                    f"roll = {roll_deg[step] if step < len(roll_deg) else 0.0:5.1f}" 
-                    f"{_planning}")
         info.set_text(info_str)
         return agent_line, head_line, info
 
     # Playback interval (ms) scaled by playback_speed
     interval_ms = max(10, int((dt * 1000.0) / max(1e-6, float(playback_speed))))
-    ani = FuncAnimation(fig, update, frames=len(positions), interval=interval_ms, blit=False)
+    ani = FuncAnimation(fig, update, frames=frame_indices, interval=interval_ms,
+                        blit=False, save_count=len(frame_indices))
 
     if show_plot:
         plt.show()
@@ -726,11 +718,11 @@ def animate_simulation(bounds, obstacles, samples,
                 import os
                 outdir = 'sim_frames'
                 os.makedirs(outdir, exist_ok=True)
-                for i in range(len(positions)):
+                for i in frame_indices:
                     update(i)
                     plt.savefig(f"{outdir}/frame_{i:04d}.png", dpi=120)
                 print(f'Simulation frames saved to {outdir}/')
-        plt.close()
+        plt.close(fig)
 
 
 def animate_dynamic_simulation(bounds, obstacles, samples,
