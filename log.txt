@@ -30,7 +30,7 @@ Parametreler: {
   "dubins_arc_samples": null,
   "euler_window": null,
   "euler_samples_per_corner": null,
-  "local_algorithm": "D*Lite",
+  "local_algorithm": "ImprovedDWA",
   "theta_use_cone": true,
   "theta_cone_deg": 90.0,
   "theta_max_los_dist": 3000.0,
@@ -91,7 +91,7 @@ Parametreler: {
   "dynamic_sensing_range": 10000.0,
   "dynamic_obstacles": [
     {
-      "time": 19.0,
+      "time": 10.0,
       "data": [
         7500.0,
         6000.0,
@@ -103,20 +103,22 @@ Parametreler: {
   ]
 }
 
-Graf olusturma suresi: 2.443s
+Graf olusturma suresi: 2.374s
 Secilen algoritma: D*Lite
 Optimizasyon algoritmasi: prm
 Egri yumusatma: b_spline
-Lokal algoritma: D*Lite
+Lokal algoritma: ImprovedDWA
 
 -- D*Lite --
-Arama suresi: 0.074s
-Genisletilen dugum sayisi: 67
-Ham yol uzunlugu: 13688.00 m
-Yumusatilmis yol uzunlugu: 13774.71 m
+Arama suresi: 0.068s
+Genisletilen dugum sayisi: 73
+Ham yol uzunlugu: 13638.56 m
+Yumusatilmis yol uzunlugu: 13707.15 m
 -- Reddedilen kenarlar --
 
-[Dynamic Replan #1] pos=(5472.4, 5018.9, 938.8) yaw=36.9°
-  Local(D*Lite) failed time=0.0 ms
-  Global(D*Lite) time=195.7 ms raw_len=7304.90 m
-  Global(D*Lite) smooth_len=7471.51 m
+[Dynamic Replan #1] pos=(2900.9, 2681.0, 28.4) yaw=35.8°
+  Local(ImprovedDWA) time=5.3 ms raw_len=1600.00 m
+  Local(ImprovedDWA) smooth_len=1600.00 m
+  Global(D*Lite) time=503.0 ms raw_len=10802.12 m
+  Global(D*Lite) smooth_len=11068.53 m
+  Decision: using Local path (shorter smoothed)

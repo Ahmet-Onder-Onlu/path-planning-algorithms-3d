@@ -44,7 +44,7 @@ def _clean_points(seq):
     return pts
 
 
-def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal, show_plot=False, params=None, graph_type="PRM", astar_path=None, theta_path=None, lazy_theta_path=None, theta_smooth_path=None, lazy_theta_smooth_path=None, dijkstra_path=None, dijkstra_smooth_path=None, dstar_path=None, dstar_smooth_path=None, local_planner_points=None, algo_label=None):
+def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal, show_plot=False, params=None, graph_type="PRM", astar_path=None, theta_path=None, lazy_theta_path=None, theta_smooth_path=None, lazy_theta_smooth_path=None, dijkstra_path=None, dijkstra_smooth_path=None, dstar_path=None, dstar_smooth_path=None, dubins_path=None, dubins_smooth_path=None, local_planner_points=None, algo_label=None):
     """
     Visualize the 3D scene: samples, paths, start/goal
     
@@ -187,9 +187,9 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
             ax.plot(ltsp[:, 0], ltsp[:, 1], ltsp[:, 2],
                     '-', linewidth=1.0, alpha=0.95, color='green', label='Lazy Theta* B-spline')
 
-    # Dijkstra path (optional) — line + black nodes
+    # Dijkstra path (optional) - line + black nodes
     if dijkstra_path:
-        d_pts = np.array(dijkstra_path)
+        d_pts = np.array(_clean_points(dijkstra_path), dtype=float)
         if d_pts.size:
             ax.plot(d_pts[:, 0], d_pts[:, 1], d_pts[:, 2],
                     '-', linewidth=1.8,
@@ -198,22 +198,34 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
                        s=25, alpha=0.9, color='black', label='Dijkstra selected points',
                        edgecolors='darkgray', linewidth=0.5, marker='o')
     if dijkstra_smooth_path is not None:
-        dsp = np.array(dijkstra_smooth_path)
+        dsp = np.array(_clean_points(dijkstra_smooth_path), dtype=float)
         if dsp.size:
             ax.plot(dsp[:, 0], dsp[:, 1], dsp[:, 2],
                     '-', linewidth=1.0, alpha=0.95, color='green', label='Dijkstra B-spline')
 
     # D* Lite path (optional)
     if dstar_path:
-        ppts = np.array(dstar_path)
+        ppts = np.array(_clean_points(dstar_path), dtype=float)
         if ppts.size:
             ax.plot(ppts[:, 0], ppts[:, 1], ppts[:, 2],
                     '-', linewidth=1.8, color='purple', label='D*Lite path')
     if dstar_smooth_path is not None:
-        ps = np.array(dstar_smooth_path)
+        ps = np.array(_clean_points(dstar_smooth_path), dtype=float)
         if ps.size:
             ax.plot(ps[:, 0], ps[:, 1], ps[:, 2],
                     '--', linewidth=1.0, alpha=0.95, color='magenta', label='D*Lite smooth')
+
+    # Dubins-A* path
+    if dubins_path:
+        db_pts = np.array(_clean_points(dubins_path), dtype=float)
+        if db_pts.size:
+            ax.plot(db_pts[:, 0], db_pts[:, 1], db_pts[:, 2],
+                    '-', linewidth=1.6, color='darkorange', label='Dubins-A* path')
+    if dubins_smooth_path is not None:
+        dbsp = np.array(_clean_points(dubins_smooth_path), dtype=float)
+        if dbsp.size:
+            ax.plot(dbsp[:, 0], dbsp[:, 1], dbsp[:, 2],
+                    '--', linewidth=1.0, color='peru', label='Dubins-A* smooth')
 
     # Axis settings
     ax.set_xlim(bounds[0])
@@ -232,6 +244,8 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
         algos.append('Dijkstra')
     if dstar_path is not None:
         algos.append('D*Lite')
+    if dubins_path is not None:
+        algos.append('Dubins-A*')
     if astar_path is not None:
         algos.append('A*')
     if theta_path is not None:
@@ -879,15 +893,10 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
     ax.set_xlabel('X (m)', fontsize=12); ax.set_ylabel('Y (m)', fontsize=12); ax.set_zlabel('Z (m)', fontsize=12)
     ax.tick_params(labelsize=10)
     ax.grid(True, linewidth=0.3, alpha=0.3)
-    title = f"UAV Simulation: {graph_type} + {algo_label}"
-    # If a composed label is provided via meta, prefer it
+    meta_state = dict(algo_meta or {})
+    title = meta_state.get('algo_label') or f"UAV Simulation: {graph_type} + {algo_label}"
     try:
-        if algo_meta and isinstance(algo_meta, dict) and algo_meta.get('algo_label'):
-            title = f"UAV Simulation: {algo_meta.get('algo_label')}"
-    except Exception:
-        pass
-    ax.set_title(title)
-    try:
+        ax.set_title(title)
         if hasattr(fig.canvas.manager, 'set_window_title'):
             fig.canvas.manager.set_window_title(title)
     except Exception:
@@ -1027,6 +1036,16 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
                             local_scatter = ax.scatter(lp[:, 0], lp[:, 1], lp[:, 2], s=16, c='tab:blue', alpha=0.7, marker='o', label='Local waypoints', depthshade=False)
                 except Exception:
                     pass
+                # Update title/meta if provided
+                if isinstance(meta, dict):
+                    if meta.get("algo_label"):
+                        meta_state["algo_label"] = meta["algo_label"]
+                        try:
+                            ax.set_title(meta["algo_label"])
+                        except Exception:
+                            pass
+                    if meta.get("local_algo_used"):
+                        meta_state["local_algo_used"] = meta["local_algo_used"]
                 # Resample from current pose
                 positions, yaw_deg, pitch_deg, roll_deg, times = _resample_path_by_speed(path_pts, speed, dt)
                 step = 0

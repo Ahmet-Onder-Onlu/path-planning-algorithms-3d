@@ -18,6 +18,7 @@ from path_planner.global_paths.dijkstra import dijkstra_search
 from path_planner.global_paths.theta_star import theta_star_search
 from path_planner.global_paths.lazy_theta_star import lazy_theta_star_search
 from path_planner.global_paths.dstar_lite import dstar_lite_search
+from path_planner.global_paths.dubins_a_star import dubins_astar_search
 
 # curve algorithms
 from path_planner.curves.b_spline import bspline_smooth
@@ -501,6 +502,23 @@ def main():
                 pass
         else:
             print("Graph is not available for D* Lite")
+
+    if (run_all or sel in ["dubins-a*", "dubinsa*", "dubinsa", "dubins_astar", "dubins"]):
+        da_path, da_stats = dubins_astar_search(
+            start=np.array(cfg["start"]),
+            goal=np.array(cfg["goal"]),
+            r_min=float(cfg["r_min"]),
+            obstacles=obstacles
+        )
+        results["Dubins-A*"] = {"path": da_path, "stats": da_stats}
+        try:
+            ps = validate_path(da_path, obstacles)
+            ks = validate_kinematics_along_path(da_path, cfg)
+            with open('log.txt', 'a', encoding='utf-8') as f:
+                kv = {k: len(v) for k, v in (ks.get('violations') or {}).items()}
+                f.write("[Validation][Dubins-A*] path_ok={} collides={} kin_violations={}\n".format(ps.get('ok'), ps.get('collides'), kv))
+        except Exception:
+            pass
     if (run_all or sel in ["theta*", "theta", "theta-star", "thetastar"]) and graph is not None:
         t_path, t_stats = theta_star_search(
             graph, samples,
@@ -630,11 +648,13 @@ def main():
     t_path = results.get("Theta*", {}).get("path")
     lt_path = results.get("LazyTheta*", {}).get("path")
     dl_path = results.get("D*Lite", {}).get("path")
+    da_path = results.get("Dubins-A*", {}).get("path")
     d_smooth = results.get("Dijkstra", {}).get("smooth_path")
     a_smooth = results.get("A*", {}).get("smooth_path")
     t_smooth = results.get("Theta*", {}).get("smooth_path")
     lt_smooth = results.get("LazyTheta*", {}).get("smooth_path")
     dl_smooth = results.get("D*Lite", {}).get("smooth_path")
+    da_smooth = results.get("Dubins-A*", {}).get("smooth_path")
     # Optional ArduPilot export/upload
     export_meta = None
     if cfg.get("export_ardupilot"):
@@ -649,6 +669,7 @@ def main():
                 ("LazyTheta*", lt_path, lt_smooth),
                 ("Dijkstra", d_path, d_smooth),
                 ("D*Lite", dl_path, dl_smooth),
+                ("Dubins-A*", da_path, da_smooth),
             ]
             key = (preferred_key or "").replace(" ", "").replace("_", "").lower()
             lookup = {
@@ -661,6 +682,9 @@ def main():
                 "dijkstra": "Dijkstra",
                 "d*lite": "D*Lite",
                 "dstarlite": "D*Lite",
+                "dubinsa*": "Dubins-A*",
+                "dubinsast": "Dubins-A*",
+                "dubins-a*": "Dubins-A*",
             }
             if key in lookup:
                 target = lookup[key]
@@ -711,7 +735,7 @@ def main():
                 return name, raw
             selected_name, selected_path = None, None
             if choice in ["auto", "", None]:
-                for nm, raw, sm in [("A*", a_path, a_smooth), ("Theta*", t_path, t_smooth), ("LazyTheta*", lt_path, lt_smooth), ("Dijkstra", d_path, d_smooth), ("D*Lite", dl_path, dl_smooth)]:
+                for nm, raw, sm in [("A*", a_path, a_smooth), ("Theta*", t_path, t_smooth), ("LazyTheta*", lt_path, lt_smooth), ("Dijkstra", d_path, d_smooth), ("D*Lite", dl_path, dl_smooth), ("Dubins-A*", da_path, da_smooth)]:
                     candidate = (sm if use_smooth else raw)
                     if candidate is not None and len(candidate) >= 2:
                         selected_name, selected_path = pick(nm, raw, sm)
@@ -728,6 +752,9 @@ def main():
                     "dijkstra": ("Dijkstra", d_path, d_smooth),
                     "d*lite": ("D*Lite", dl_path, dl_smooth),
                     "dstarlite": ("D*Lite", dl_path, dl_smooth),
+                    "dubins-a*": ("Dubins-A*", da_path, da_smooth),
+                    "dubinsa*": ("Dubins-A*", da_path, da_smooth),
+                    "dubins": ("Dubins-A*", da_path, da_smooth),
                 }
                 if key in mapping:
                     nm, raw, sm = mapping[key]
@@ -747,6 +774,7 @@ def main():
                     "LazyTheta*": lt_path,
                     "Dijkstra": d_path,
                     "D*Lite": dl_path,
+                    "Dubins-A*": da_path,
                 }
                 nodes_for_overlay = raw_nodes_map.get(selected_name)
                 # Dynamic mode? prepare replanner callback
@@ -772,79 +800,83 @@ def main():
                                 pass
                         _log_line("")
                         _log_line(f"[Dynamic Replan #{ev_id}] pos={tuple(map(lambda v: round(float(v),1), cur_pos))} yaw={cur_yaw_deg:.1f}°")
-                        # 1) If a local planner is requested, try it first (APF)
-                        local_alg = (cfg.get("local_algorithm") or "").strip()
+                        # 1) Try local planner first (APF / DWA / graph-based wrappers)
+                        local_alg = (cfg.get('local_algorithm') or '').strip()
                         lp_path = None
                         lp_smooth = None
                         lp_raw_len = None
                         lp_smooth_len = None
-                        local_used_flag = None  # track actually used local planner name
+                        local_used_flag = None
+                        local_needs_graph = False
+                        local_params = dict(cfg)
+                        local_params['current_yaw_deg'] = cur_yaw_deg
+                        local_params['current_speed'] = sim_speed
                         if local_alg:
                             try:
                                 import time as _t
                                 t0l = _t.perf_counter()
-                                lp_path, lp_nodes = plan_local_path(local_alg, cur_pos, tuple(cfg["goal"]), bounds, active_obs, cfg)
+                                lp_path, lp_nodes = plan_local_path(local_alg, cur_pos, tuple(cfg['goal']), bounds, active_obs, local_params)
                                 tl = (_t.perf_counter() - t0l)
                                 if lp_path is not None and len(lp_path) >= 2:
                                     from path_planner.utils import path_length as _plen
                                     lp_raw_len = _plen(lp_path)
+                                    local_used_flag = local_alg
                                     _log_line(f"  Local({local_alg}) time={tl*1000.0:.1f} ms raw_len={lp_raw_len:.2f} m")
                                 else:
                                     _log_line(f"  Local({local_alg}) failed time={tl*1000.0:.1f} ms")
-                                if lp_path is not None and len(lp_path) >= 2:
-                                    # Optionally smooth the local path too
+                                if lp_path is not None and len(lp_path) >= 2 and use_smooth and (cfg.get('curve_smoothing') or '').strip():
                                     final_path = lp_path
-                                    if use_smooth and (cfg.get("curve_smoothing") or "").strip():
-                                        curve_alg = (cfg.get("curve_smoothing") or "").lower()
-                                        num_pts = int(cfg.get("curve_num_pts") or 200)
-                                        try:
-                                            if curve_alg in ["b_spline", "bspline", "b-spline"]:
-                                                degree = int(cfg.get("b_spline_degree") or 3)
-                                                final_path = bspline_smooth(
-                                                    np.array(lp_path), degree=degree, num_pts=num_pts,
-                                                    r_min=cfg["r_min"], speed=cfg["speed"],
-                                                    max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
-                                                    start_yaw_deg=cur_yaw_deg
-                                                )
-                                            elif curve_alg in ["bezier", "bǸzier", "catmullrom", "catmull-rom"]:
-                                                tension = float(cfg.get("bezier_tension") or 0.0)
-                                                final_path = bezier_smooth(
-                                                    np.array(lp_path), num_pts=num_pts, tension=tension,
-                                                    r_min=cfg["r_min"], speed=cfg["speed"],
-                                                    max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
-                                                    start_yaw_deg=cur_yaw_deg
-                                                )
-                                            elif curve_alg in ["dubins", "dubins_like", "fillet"]:
-                                                arc_samp = int(cfg.get("dubins_arc_samples") or 10)
-                                                final_path = dubins_smooth(
-                                                    np.array(lp_path), num_pts=num_pts,
-                                                    r_min=cfg["r_min"], speed=cfg["speed"],
-                                                    max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
-                                                    start_yaw_deg=cur_yaw_deg, arc_samples_per_90deg=arc_samp
-                                                )
-                                            elif curve_alg in ["euler_spiral", "clothoid", "eulerspiral"]:
-                                                ewin = float(cfg.get("euler_window") or 400.0)
-                                                eco = int(cfg.get("euler_samples_per_corner") or 40)
-                                                final_path = euler_spiral_smooth(
-                                                    np.array(lp_path), num_pts=num_pts,
-                                                    euler_window=ewin, samples_per_corner=eco,
-                                                    r_min=cfg["r_min"], speed=cfg["speed"],
-                                                    max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
-                                                    start_yaw_deg=cur_yaw_deg
-                                                )
-                                        except Exception:
-                                            pass
+                                    curve_alg = (cfg.get('curve_smoothing') or '').lower()
+                                    num_pts = int(cfg.get('curve_num_pts') or 200)
                                     try:
-                                        from path_planner.utils import path_length as _plen
+                                        if curve_alg in ['b_spline', 'bspline', 'b-spline']:
+                                            degree = int(cfg.get('b_spline_degree') or 3)
+                                            final_path = bspline_smooth(
+                                                np.array(lp_path), degree=degree, num_pts=num_pts,
+                                                r_min=cfg['r_min'], speed=cfg['speed'],
+                                                max_pitch_deg=cfg['max_pitch_deg'], max_roll_deg=cfg['max_roll_deg'], max_yaw_deg=cfg['max_yaw_deg'],
+                                                start_yaw_deg=cur_yaw_deg
+                                            )
+                                        elif curve_alg in ['bezier', 'catmullrom', 'catmull-rom']:
+                                            tension = float(cfg.get('bezier_tension') or 0.0)
+                                            final_path = bezier_smooth(
+                                                np.array(lp_path), num_pts=num_pts, tension=tension,
+                                                r_min=cfg['r_min'], speed=cfg['speed'],
+                                                max_pitch_deg=cfg['max_pitch_deg'], max_roll_deg=cfg['max_roll_deg'], max_yaw_deg=cfg['max_yaw_deg'],
+                                                start_yaw_deg=cur_yaw_deg
+                                            )
+                                        elif curve_alg in ['dubins', 'dubins_like', 'fillet']:
+                                            arc_samp = int(cfg.get('dubins_arc_samples') or 10)
+                                            final_path = dubins_smooth(
+                                                np.array(lp_path), num_pts=num_pts,
+                                                r_min=cfg['r_min'], speed=cfg['speed'],
+                                                max_pitch_deg=cfg['max_pitch_deg'], max_roll_deg=cfg['max_roll_deg'], max_yaw_deg=cfg['max_yaw_deg'],
+                                                start_yaw_deg=cur_yaw_deg, arc_samples_per_90deg=arc_samp
+                                            )
+                                        elif curve_alg in ['euler_spiral', 'clothoid', 'eulerspiral']:
+                                            ewin = float(cfg.get('euler_window') or 400.0)
+                                            eco = int(cfg.get('euler_samples_per_corner') or 40)
+                                            final_path = euler_spiral_smooth(
+                                                np.array(lp_path), num_pts=num_pts,
+                                                euler_window=ewin, samples_per_corner=eco,
+                                                r_min=cfg['r_min'], speed=cfg['speed'],
+                                                max_pitch_deg=cfg['max_pitch_deg'], max_roll_deg=cfg['max_roll_deg'], max_yaw_deg=cfg['max_yaw_deg'],
+                                                start_yaw_deg=cur_yaw_deg
+                                            )
                                         lp_smooth = final_path
+                                        from path_planner.utils import path_length as _plen
                                         lp_smooth_len = _plen(lp_smooth)
                                         _log_line(f"  Local({local_alg}) smooth_len={lp_smooth_len:.2f} m")
                                     except Exception:
                                         pass
-                                    # Do not early return; also compute global for logging and prefer global if available
-                            except Exception:
-                                pass
-                        # 2) Fallback to global replanning (A*/Theta*/Lazy-Theta*/Dijkstra)
+                            except ValueError as exc:
+                                if 'graph_required' in str(exc).lower():
+                                    local_needs_graph = True
+                                else:
+                                    _log_line(f"  Local({local_alg}) exception: {exc}")
+                            except Exception as exc:
+                                _log_line(f"  Local({local_alg}) exception: {exc}")
+# 2) Fallback to global replanning (A*/Theta*/Lazy-Theta*/Dijkstra)
                         # Build graph according to optimization algorithm
                         new_samples, new_graph, new_graph_type = samples, None, graph_type
                         if opt_alg == "prm":
@@ -864,6 +896,69 @@ def main():
                                 gres_t = (20, 20, 5)
                             new_samples, new_graph = build_grid(bounds, resolution=gres_t, obstacles=active_obs)
                             new_graph_type = f"Grid-dyn {gres_t}"
+
+                        if local_alg and (lp_path is None or len(lp_path) < 2) and local_needs_graph:
+                            try:
+                                import time as _t
+                                t0l = _t.perf_counter()
+                                lp_path, lp_nodes = plan_local_path(local_alg, cur_pos, tuple(cfg["goal"]), bounds, active_obs, local_params, graph=new_graph, samples=new_samples)
+                                tl = (_t.perf_counter() - t0l)
+                                if lp_path is not None and len(lp_path) >= 2:
+                                    from path_planner.utils import path_length as _plen
+                                    lp_raw_len = _plen(lp_path)
+                                    local_used_flag = local_alg
+                                    _log_line(f"  Local({local_alg})[graph] time={tl*1000.0:.1f} ms raw_len={lp_raw_len:.2f} m")
+                                else:
+                                    _log_line(f"  Local({local_alg})[graph] failed time={tl*1000.0:.1f} ms")
+                            except Exception as exc:
+                                _log_line(f"  Local({local_alg}) graph exception: {exc}")
+                            local_needs_graph = False
+
+                        if lp_path is not None and len(lp_path) >= 2 and lp_smooth is None and use_smooth and (cfg.get("curve_smoothing") or "").strip():
+                            final_path = lp_path
+                            curve_alg = (cfg.get("curve_smoothing") or "").lower()
+                            num_pts = int(cfg.get("curve_num_pts") or 200)
+                            try:
+                                if curve_alg in ["b_spline", "bspline", "b-spline"]:
+                                    degree = int(cfg.get("b_spline_degree") or 3)
+                                    final_path = bspline_smooth(
+                                        np.array(lp_path), degree=degree, num_pts=num_pts,
+                                        r_min=cfg["r_min"], speed=cfg["speed"],
+                                        max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                        start_yaw_deg=cur_yaw_deg
+                                    )
+                                elif curve_alg in ["bezier", "catmullrom", "catmull-rom"]:
+                                    tension = float(cfg.get("bezier_tension") or 0.0)
+                                    final_path = bezier_smooth(
+                                        np.array(lp_path), num_pts=num_pts, tension=tension,
+                                        r_min=cfg["r_min"], speed=cfg["speed"],
+                                        max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                        start_yaw_deg=cur_yaw_deg
+                                    )
+                                elif curve_alg in ["dubins", "dubins_like", "fillet"]:
+                                    arc_samp = int(cfg.get("dubins_arc_samples") or 10)
+                                    final_path = dubins_smooth(
+                                        np.array(lp_path), num_pts=num_pts,
+                                        r_min=cfg["r_min"], speed=cfg["speed"],
+                                        max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                        start_yaw_deg=cur_yaw_deg, arc_samples_per_90deg=arc_samp
+                                    )
+                                elif curve_alg in ["euler_spiral", "clothoid", "eulerspiral"]:
+                                    ewin = float(cfg.get("euler_window") or 400.0)
+                                    eco = int(cfg.get("euler_samples_per_corner") or 40)
+                                    final_path = euler_spiral_smooth(
+                                        np.array(lp_path), num_pts=num_pts,
+                                        euler_window=ewin, samples_per_corner=eco,
+                                        r_min=cfg["r_min"], speed=cfg["speed"],
+                                        max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                        start_yaw_deg=cur_yaw_deg
+                                    )
+                                lp_smooth = final_path
+                                from path_planner.utils import path_length as _plen
+                                lp_smooth_len = _plen(lp_smooth)
+                                _log_line(f"  Local({local_alg}) smooth_len={lp_smooth_len:.2f} m")
+                            except Exception:
+                                pass
 
                         # pick algorithm
                         def _run_global(name):
@@ -1009,7 +1104,7 @@ def main():
                             lid = f"{local_alg}(failed)"
                         meta = {
                             "local_algo_used": lid,
-                            "local_points": (lp_path if lid == "NONE" and lp_path is not None else None),
+                            "local_points": (lp_path if (lp_path is not None and len(lp_path) >= 2) else None),
                             "algo_label": f"Global: {selected_name} | Local: {lid} | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"
                         }
                         return gp_smooth, new_raw_path, meta
@@ -1065,6 +1160,7 @@ def main():
                     theta_smooth_path=t_smooth, lazy_theta_smooth_path=lt_smooth,
                     dijkstra_path=d_path, dijkstra_smooth_path=d_smooth,
                     dstar_path=dl_path, dstar_smooth_path=dl_smooth,
+                    dubins_path=da_path, dubins_smooth_path=da_smooth,
                     local_planner_points=None, algo_label=_desc_label
                 )
         else:
@@ -1079,6 +1175,7 @@ def main():
                 theta_smooth_path=t_smooth, lazy_theta_smooth_path=lt_smooth,
                 dijkstra_path=d_path, dijkstra_smooth_path=d_smooth,
                 dstar_path=dl_path, dstar_smooth_path=dl_smooth,
+                dubins_path=da_path, dubins_smooth_path=da_smooth,
                 local_planner_points=None, algo_label=_desc_label
             )
 

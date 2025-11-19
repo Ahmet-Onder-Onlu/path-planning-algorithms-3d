@@ -165,6 +165,7 @@ def plan_apf_path(start: Tuple[float, float, float],
     heading = heading_xy(p, g)
 
     path = [tuple(p)]
+    stuck_counter = 0
 
     def _clamp_bounds(q):
         return np.array([
@@ -188,6 +189,16 @@ def plan_apf_path(start: Tuple[float, float, float],
         if not np.any(np.isfinite(f)) or (abs(f).sum() < 1e-9):
             # deadlock: nudge toward goal slightly
             f = _attractive_force(p, g, k_att=1.0)
+        fn = np.linalg.norm(f)
+        if fn < 1e-6:
+            stuck_counter += 1
+        else:
+            stuck_counter = max(0, stuck_counter - 1)
+        if stuck_counter >= 10:
+            # inject perpendicular corrective force as in PPF
+            perp = np.array([-math.sin(heading), math.cos(heading), 0.0])
+            f = f + params.get("apf_escape_gain", 0.7) * perp
+            stuck_counter = 0
 
         # Desired move
         f2 = f / (np.linalg.norm(f) + 1e-9)

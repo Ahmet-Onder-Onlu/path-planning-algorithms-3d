@@ -1,4 +1,4 @@
 """Global path search algorithms with kinematic constraints."""
 
-# Expose D* Lite for external imports
 from .dstar_lite import dstar_lite_search  # noqa: F401
+from .dubins_a_star import dubins_astar_search  # noqa: F401
