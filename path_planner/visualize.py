@@ -465,12 +465,12 @@ def animate_simulation(bounds, obstacles, samples,
     except Exception:
         pass
     if len(path) < 2:
-        print("Simulation: path yok veya çok kısa.")
+        print("Simulation: path is missing or too short.")
         return
 
     positions, yaw, pitch, roll, times = _resample_path_by_speed(path, speed, dt)
     if not positions:
-        print("Simulation: yeniden örnekleme başarısız.")
+        print("Simulation: resampling failed.")
         return
 
     fig = plt.figure(figsize=(12, 8))

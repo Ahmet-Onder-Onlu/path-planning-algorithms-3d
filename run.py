@@ -1204,7 +1204,7 @@ def main():
                         algo_meta={"algo_label": _algo_label, "local_algo_used": _local_used}
                     )
             else:
-                print("Simülasyon için uygun yol bulunamadı; statik görselleştirme kullanılıyor.")
+                print("No valid path for simulation; falling back to static visualization.")
                 _desc_label = f"Global: {cfg['global_algorithm']} | Local: {(cfg.get('local_algorithm') or 'Global-only')} | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"
                 plot_3d_scene(
                     bounds, obstacles, samples,

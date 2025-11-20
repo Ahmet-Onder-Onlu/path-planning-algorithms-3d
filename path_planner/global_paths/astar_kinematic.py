@@ -39,7 +39,7 @@ def astar_search(graph, samples, start, goal,
     samples = list(samples)
     pts = samples.copy()
 
-    # Başlangıç ve hedefi graf'a ekle
+    # Append start and goal to the graph so obstacle filtering can be applied
     s_idx = len(pts)
     g_idx = len(pts) + 1
     pts.append(tuple(start))

@@ -1,200 +1,142 @@
-UAV Path Planning (3D)
+# UAV Path Planning & ArduPilot Integration
 
-Overview
+This repository contains a complete offline–online planning stack for fixed‑wing or multirotor UAVs. The code base:
 
-This project performs path planning for an unmanned aerial vehicle (UAV) in a 3D environment under kinematic constraints. It includes graph generation (PRM / Octree / Grid), global search (Dijkstra, A*, Theta*, Lazy Theta*), curve smoothing (B‑Spline, Bezier, Dubins‑like, Euler spiral), and 3D visualization/simulation.
+1. Samples obstacles and builds a 3‑D roadmap (PRM, Octree, Grid).
+2. Runs kinematic planners (Dijkstra, A*, Theta*, Lazy Theta*) with obstacle-safe start/goal insertion.
+3. Smooths the resulting polyline with B‑Spline / Bezier / Dubins / Euler spiral curves.
+4. Visualises the trajectory in Matplotlib **and** exports a `*.waypoints` file that Mission Planner / ArduPilot SITL can consume.
+5. Optionally pushes the trajectory live to a running SITL instance via MAVLink (TCP or UDP).
 
-Important: In‑code defaults have been removed. All configuration is read from a JSON file; selected fields can be overridden via the CLI if desired.
+The repository is portable: Python 3.10+ with NumPy/SciPy/Matplotlib; no ROS dependency. All ArduPilot artifacts live under `sim/ardupilot2`.
 
-Demo
+---
 
-![Simulation](simulation.gif)
+## 1. Repository Layout
 
-Features
+```
+path_planning_uav/
+├── run.py                     # CLI entry point
+├── examples/example_params.json
+├── path_planner/              # Core package (graphs, planners, curves, visualisation)
+├── sim/
+│   └── ardupilot2/            # ArduPilot SITL checkout & scripts
+└── README.md (this file)
+```
 
-- 3D workspace: 10000 × 10000 × 5000 m (fixed)
-- Obstacle model: Vertical cylinders [ox, oy, oz0, radius, height] and axis-aligned boxes [xmin, ymin, zmin, xmax, ymax, zmax]
-- Graph construction: PRM (uniform and obstacle‑centered Gaussian bias), Octree, Grid
-- Global search: Dijkstra, A*, Theta*, Lazy Theta* (all kinematically constrained)
-- Curve smoothing: B‑Spline, Bezier (Catmull–Rom based), Dubins‑like fillet, Euler‑spiral variants
-- Visualization: Static 3D plots or simulation animations (GIF/MP4/PNG)
-- Configuration: JSON parameters with optional CLI overrides; results are written to `log.txt`
+- `path_planner/graphs`: PRM, Octree, Grid builders with obstacle collision checking.
+- `path_planner/global_paths`: Global planning algorithms (A*, Theta*, Lazy Theta*, Dijkstra) enforcing turning radius & attitude limits.
+- `path_planner/curves`: Optional smoothing (B‑Spline, Bezier, Dubins fillet, Euler spiral).
+- `path_planner/local_planner`: Specialised local planners (DWA variants, etc.). Optional – global path is the default.
+- `path_planner/visualize.py`: Matplotlib 3‑D static/simulation renderers.
+- `sim/ardupilot2/`: WSL ArduPilot clone and SITL helpers.
 
-Repository Structure
+---
 
-- `run.py`: Entry point. Reads parameters, builds the graph, runs the selected searches, optionally applies smoothing, and visualizes/simulates.
-- `examples/example_params.json`: Comprehensive example parameter file.
-- `path_planner/`: Core library code.
-  - `path_planner/graphs/`: Graph generators
-    - `prm.py`: PRM sampling (uniform / obstacle‑centered Gaussian) and obstacle‑safe KNN connections
-    - `octree.py`: Octree‑based sampling; nodes from free leaf centers, KNN connectivity
-    - `grid_graph.py`: Regular 3D grid graph (6‑neighborhood)
-  - `path_planner/global_paths/`: Global search algorithms
-    - `dijkstra.py`: Kinematically constrained Dijkstra
-    - `astar_kinematic.py`: Kinematically constrained A*
-    - `theta_star.py`: Kinematically constrained Theta* (LOS and cone‑gating options)
-    - `lazy_theta_star.py`: Lazy Theta* (performs LOS checks lazily)
-  - `path_planner/curves/`: Curve smoothing (post‑processing)
-    - `b_spline.py`, `bezier.py`, `dubins.py`, `euler_spiral.py`
-- `path_planner/visualize.py`: Static 3D plotting (`plot_3d_scene`) and simulation (`animate_simulation`).
-- `path_planner/utils.py`: Geometry/kinematics utilities (distance, angles, turning radius, roll, etc.)
-- `path_planner/local_planner/`: Local planners for dynamic replanning
-  - `apf.py`: Artificial Potential Field (3D) reactive planner
-  - (removed) D* Lite local replanner; only APF local planner remains
-- `requirements.txt`: Dependencies (numpy, matplotlib, scipy).
-- `log.txt`: Summary log of the last run (written automatically).
-- `simulation.gif`: Example simulation output.
+## 2. Configuration (`examples/example_params.json`)
 
-How It Works
+All behaviour is driven by the JSON parameters (CLI overrides are optional). Key groups:
 
-1) Graph generation
-- PRM: Sample in free space and connect KNN neighbors that do not intersect obstacles.
-- Octree: Adaptively partition free space, extract nodes from leaf centers, connect via KNN.
-- Grid: Generate a regular 3D grid and construct 6‑neighborhood adjacency.
+| Field | Description |
+|-------|-------------|
+| `num_samples`, `k` | Size & connectivity of PRM (or Octree) graph. |
+| `optimization_algorithm` | Graph back-end: `prm`, `octree`, or `grid`. |
+| `global_algorithm` | Route solver: `dijkstra`, `a*`, `theta*`, `lazytheta*`, or `all` (benchmarks). |
+| `curve_smoothing` | Post-processor: `b_spline`, `bezier`, `dubins`, `euler_spiral`, or empty for raw polyline. |
+| Kinematics | `r_min` (min turning radius), `speed`, `max_pitch_deg`, `max_roll_deg`, `max_yaw_deg`. |
+| `start`, `goal`, `start_yaw_deg` | Mission endpoints in metres (ENU frame). |
+| `obstacles` | Mix of cylinders `[ox, oy, oz0, radius, height]` and boxes `[xmin, ymin, zmin, xmax, ymax, zmax]`. |
+| Dynamic replanning | `dynamic_mode`, `dynamic_sensing_range`, `dynamic_obstacles`, `local_algorithm`. |
+| Visualisation | `visualization_mode` = `static` or `simulation`; `show_plot`; simulation speeds/agent style. |
+| Export & SITL | `export_ardupilot` flag, `ardupilot_origin_*`, `ardupilot_output_dir`, `ardupilot_upload`, `ardupilot_endpoint`. |
 
-2) Global search (kinematic constraints)
-- Constraints: Minimum turning radius (`r_min`), speed (`speed`), maximum pitch/roll/yaw rate or change limits.
-- Algorithm: Selected via `global_algorithm`: Dijkstra / A* / Theta* / Lazy Theta* or `all`.
+Any key can be overridden via `run.py --param_name value`. For example: `--global_algorithm "theta*"` or `--visualization_mode static`.
 
-3) Optional curve smoothing
-- Applied based on `curve_smoothing`: B‑Spline / Bezier / Dubins‑like / Euler‑spiral.
+---
 
-4) Visualization / Simulation
-- `visualization_mode`: If `static`, saves a PNG or opens a window; if `simulation`, follows the path at constant speed and produces GIF/MP4/PNG.
-
-5) Logging
-- Summary metrics and reasons for rejected edges are written to `log.txt`.
-
-Installation
-
-- Prerequisites: Python 3.10+ and `pip`.
-- Dependencies: `pip install -r requirements.txt`
-
-Clone from GitHub
+## 3. Running the Planner
 
 ```bash
-git clone https://github.com/Ahmet-Onder-Onlu/path_planning_algorithms_3D.git
-cd path_planning_algorithms_3D
-python -m venv .venv && source .venv/bin/activate  # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+python run.py --params examples/example_params.json \
+  --global_algorithm "theta*" \
+  --visualization_mode simulation \
+  --show_plot true
 ```
 
-Running
+Outputs:
 
-- With default example parameters (Windows PowerShell):
-```powershell
-python .\run.py --params .\examples\example_params.json
-```
-- Linux/macOS:
+1. `log.txt` – performance metrics, solver stats.
+2. `sim/ardupilot/output/` – exported path: `*_qgc.waypoints`, `*_path.json`, `*_path.npy`. The JSON includes both ENU and Geo coordinates, latched with `ardupilot_origin_*`.
+3. Optionally, Matplotlib GIF/MP4 (if `visualization_mode=simulation` and Matplotlib + ffmpeg are available) or static PNG.
+
+Waypoints always live under `sim/ardupilot/output/` (subdirectory created automatically).
+
+---
+
+## 4. ArduPilot SITL & Mission Planner Integration
+
+### 4.1. Launch ArduPlane SITL in WSL
+
 ```bash
-python3 run.py --params examples/example_params.json
+cd /mnt/c/Users/PC_6585/Desktop/path_planning_uav/sim/ardupilot2/ardupilot
+HOST_IP=$(ip route show default | awk '{print $3}')   # e.g. 172.22.x.x
+python3 Tools/autotest/sim_vehicle.py -v ArduPlane --no-mavproxy \
+  --console --map \
+  -l 47.397742,8.545594,0,0 \
+  --out=udp:$HOST_IP:14550 \
+  --out=tcp:0.0.0.0:5760
 ```
 
-Example Scenarios
+- UDP: SITL pushes MAVLink to Windows host’s IP/port (14550).
+- TCP: SITL listens on 5760 for backup/diagnostics.
 
-- PRM + A* + B‑Spline (static plot):
-```bash
-python run.py --params examples/example_params.json --global_algorithm "a*" --visualization_mode static --show_plot true
-```
-- Octree + Lazy Theta* + simulation (with speed override):
-```bash
-python run.py --params examples/example_params.json --global_algorithm "lazytheta*" --visualization_mode simulation --simulation_speed_override 120
-```
+### 4.2. Mission Planner
 
-Dynamic Simulation and Local Replanning
+1. AutoConnect OFF, single MP window.
+2. `CONNECT`: UDP, port 14550 (or TCP 127.0.0.1:5760).
+3. Flight Plan > `Load WP` → select `sim/ardupilot/output/<algo>_qgc.waypoints`.
+4. `Write` to upload, then Flight Data: `Mode=AUTO` → Arm → `Start Mission`.
 
-- Enable dynamic mode and set sensing range in your params JSON:
-  - `"dynamic_mode": "on"`
-  - `"dynamic_sensing_range": 3000.0`
-  - `"dynamic_obstacles"`: list of obstacles that appear during the sim.
-    Each item can be `{ "time": spawn_time_s, "data": [ox,oy,oz0,radius,height] }` (cylinder)
-    or `{ "time": t, "data": [xmin,ymin,zmin,xmax,ymax,zmax] }` (AABB).
+The yellow path shown in Mission Planner is identical to Matplotlib output. To inspect the ENU path, open `*_path.json`.
 
-- Optional local planner when a new obstacle appears and the remaining path collides:
-  - `"local_algorithm": "apf"` uses a 3D Artificial Potential Field.
-  - `"local_algorithm": "dstar_lite"` uses a simplified grid-based replanner.
-  - If empty/omitted, the selected global planner is used for replanning.
+---
 
+## 5. Matplotlib Simulation vs. SITL
 
-Parameter Reference (selected)
+- `visualization_mode = "static"`: single figure with obstacles, raw path, smoothed path, PRM samples.
+- `visualization_mode = "simulation"`: 3‑D animation following the UAV polyline. When `show_plot=false`, the animation is saved to GIF/MP4 (fallback to PNG frames). When true, a live plot is displayed.
+- Even if SITL is running, you can run the Matplotlib simulation independently (useful for quick verification before uploading to ArduPilot).
 
-Global configuration
-- Workspace and agent constraints are defined in the JSON file (see `examples/example_params.json`).
-- Typical fields: number of samples, KNN `k`, `r_min`, `speed`, maximum Euler angle rates/changes, start/goal states, random seed.
+---
 
-Graph construction
-- PRM sampling:
-  - `prm_sampling_mode`: `"uniform"` or `"gaussian"`.
-  - `prm_obstacle_bias` (bool): If `true`, behaves like `gaussian` (backward compatible).
-  - `prm_obstacle_bias_ratio`: Biased sampling ratio (default 0.6).
-  - `prm_obstacle_sigma_scale`: Gaussian sigma scaled by obstacle radius (default 2.0).
-- Octree:
-  - `octree_max_depth` (int): Maximum depth.
-  - `octree_min_size` (m): Minimum leaf box size.
+## 6. Port Reference
 
-Global algorithm
-- `global_algorithm`: `"dijkstra"`, `"a*"`, `"theta*"`, `"lazytheta*"` or `"all"`.
+| Purpose | Default | Notes |
+|---------|---------|-------|
+| Planner → SITL upload | `ardupilot_endpoint` in JSON (`udp:127.0.0.1:14550`) | Used when `--ardupilot_upload` is true. |
+| SITL console → Mission Planner | UDP 14550 (from `--out=udp:$HOST_IP:<port>`), TCP 5760 | MP must connect to the same port. |
+| Planner Matplotlib output | N/A | No network. |
 
-Theta* / Lazy Theta* advanced settings
-- `theta_use_cone` / `lazy_theta_use_cone` (bool): Enable cone gating.
-- `theta_cone_deg` / `lazy_theta_cone_deg` (deg): Cone aperture (suggested: 90–180).
-- `theta_max_los_dist` / `lazy_theta_max_los_dist` (m or null): LOS distance limit; `null` = unbounded.
+If Mission Planner remains in “Connecting…” state, verify the SITL `--out` port matches the MP port, and allow MP through the Windows Firewall (Private network).
 
-Curve smoothing (post‑process)
-- `curve_smoothing`: `"b_spline"`, `"bezier"`, `"dubins"`, `"euler_spiral"`, or empty/none.
-- Common:
-  - `curve_num_pts`: Number of output points (default 200).
-- B‑Spline:
-  - `b_spline_degree`: Degree (default 3). Requires SciPy; otherwise falls back to linear interpolation.
-- Bezier (Catmull–Rom‑like):
-  - `bezier_tension`: [0..1], 0 = smoother, 1 = closer to the polyline.
-- Dubins‑like:
-  - `dubins_arc_samples`: Samples per 90° arc (suggested: 6–20).
-- Euler‑spiral:
-  - `euler_window` (m), `euler_samples_per_corner`: Window size and corner sampling density.
+---
 
-Visualization / Simulation
-- `visualization_mode`: `"static"` or `"simulation"`.
-- `simulation_dt`: Time step (s) (default 0.1).
-- `simulation_algorithm`: `"auto"`, `"a*"`, `"theta*"`, `"lazytheta*"`, `"dijkstra"`.
-- `simulation_use_smooth`: Use the smoothed path if available (true/false).
-- `simulation_playback_speed`: Playback speed multiplier.
-- `simulation_speed_override`: Speed override in simulation (m/s).
-- `simulation_agent`: `"uav"` or `"point"`.
-- `simulation_uav_scale`: UAV model scale (m) (suggested: ~200).
+## 7. FAQ / Tips
 
-Obstacles
-- `obstacles`: Each element can be one of:
-  - Vertical cylinder: `[ox, oy, oz0, radius, height]` (meters)
-  - Axis-aligned box (AABB/wall/block): `[xmin, ymin, zmin, xmax, ymax, zmax]` (meters)
-  
-  Mixing both types in the same list is supported. Boxes make it easy to define thin, tall “walls” by choosing a small thickness in X or Y and a large height.
+- **Why append start/goal to the PRM?** So the direct edges added for start/goal also go through collision checks, even for Octree/Grid graphs.
+- **Waypoint export format?** QGroundControl WPL 110; each line = `seq current frame cmd p1 p2 p3 p4 lat lon alt autocontinue`.
+- **Custom map overlays?** In Mission Planner, use “Inject Custom Map” or load KML overlays to visualise PRM obstacles.
+- **Dynamic replanning?** Set `dynamic_mode` to `"on"`, populate `dynamic_obstacles`, optionally choose `local_algorithm`.
+- **Non-English line endings?** All files are ASCII; logs/messages are in clear English for portability.
+- **License?** (Choose or specify; default: MIT or the original repo’s license – ensure `LICENSE` is present if required.)
 
-CLI Override Map (subset)
+---
 
-- `--params`: Selects the JSON file.
-- `--num_samples`, `--k`, `--rmin`, `--speed`, `--max_pitch_deg`, `--max_roll_deg`, `--max_yaw_deg`.
-- `--start x y z`, `--goal x y z`, `--start_yaw_deg`, `--seed`.
-- `--global_algorithm`, `--optimization_algorithm`, `--curve_smoothing`.
-- Curve parameters: `--curve_num_pts`, `--b_spline_degree`, `--bezier_tension`, `--dubins_arc_samples`, `--euler_window`, `--euler_samples_per_corner`.
-- Visualization: `--visualization_mode`, `--simulation_dt`, `--simulation_algorithm`, `--simulation_use_smooth`, `--simulation_playback_speed`, `--simulation_speed_override`, `--simulation_agent`, `--simulation_uav_scale`.
+## 8. Quick Recipe
 
-Notes and Tips
+1. Configure or edit `examples/example_params.json` (set start/goal, obstacles, ArduPilot origin).
+2. `python run.py --params examples/example_params.json --global_algorithm "theta*" --export_ardupilot --visualization_mode simulation --show_plot true`
+3. Start ArduPlane SITL (WSL command above).
+4. Mission Planner: UDP 14550 → Connect → Load WP → Write → AUTO → Arm → Start Mission.
 
-- Legacy PRM names like `prm-biased` are mapped to `prm` for backward compatibility.
-- Grid mode uses a simple 6-neighborhood; obstacle/voxel intersection is intentionally simple.
-- Large `num_samples` and high `k` are expensive; start small and scale up.
-- B-Spline requires SciPy; otherwise a linear fallback is used.
-
-ArduPilot / SITL / Mission Planner
-
-- Yeni `sim/ardupilot` klasoru ArduPilot SITL kurulumu ve Mission Planner entegrasyonu icin script/README barindirir.
-- Planlayici cikisini ArduPilot WPL dosyasina aktarmak icin:
-  - `python run.py --params examples/example_params.json --export_ardupilot true`
-  - Dosyalar `sim/ardupilot/output/` altinda: `*_qgc.waypoints`, `*_path.json`, `*.npy`.
-- Opsiyonel MAVLink yukleme icin: `--ardupilot_upload true --ardupilot_endpoint udp:127.0.0.1:14550` (pymavlink gerekiyor).
-
-License
-
-GNU General Public License v2.0 (GPL-2.0-only). See `LICENSE` for full text.
-
+The planner, ArduPilot, and Mission Planner now run a consistent end-to-end simulation – with waypoint files stored under `sim/ardupilot/output/` for archival or manual uploads.
