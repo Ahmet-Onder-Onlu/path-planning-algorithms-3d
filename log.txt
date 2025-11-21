@@ -47,7 +47,7 @@ Parametreler: {
   "simulation_speed_override": 400.0,
   "simulation_agent": "uav",
   "simulation_uav_scale": 220.0,
-  "export_ardupilot": false,
+  "export_ardupilot": true,
   "ardupilot_origin_lat": 47.397742,
   "ardupilot_origin_lon": 8.545594,
   "ardupilot_origin_alt": 488.0,
@@ -118,22 +118,28 @@ Parametreler: {
   "latency_predict_horizon": 2.0
 }
 
-Graf olusturma suresi: 2.572s
+Graf olusturma suresi: 2.556s
 Secilen algoritma: D*Lite
 Optimizasyon algoritmasi: prm
 Egri yumusatma: b_spline
 Lokal algoritma: D*Lite
 
 -- D*Lite --
-Arama suresi: 0.109s
-Genisletilen dugum sayisi: 113
-Ham yol uzunlugu: 13694.57 m
-Yumusatilmis yol uzunlugu: 13765.08 m
+Arama suresi: 0.085s
+Genisletilen dugum sayisi: 79
+Ham yol uzunlugu: 13698.72 m
+Yumusatilmis yol uzunlugu: 13799.68 m
 -- Reddedilen kenarlar --
 
-[Dynamic Replan #1] pos=(3711.6, 2900.5, 234.5) yaw=27.3°
-  Latency[vfg] target=(5295.4, 3733.7, 344.8) cross_track=19.9 m
-  Local(D*Lite)[graph] time=122.4 ms raw_len=10376.18 m
-  Local(D*Lite) smooth_len=10928.55 m
-  Global(D*Lite) time=122.6 ms raw_len=9386.58 m
-  Global(D*Lite) smooth_len=9554.89 m
+[ArduPilot:initial] mission_file: sim\ardupilot\output\dstarlite_qgc.waypoints
+[ArduPilot:initial] mission_alias: sim\ardupilot\output\dstarlite.waypoint
+
+[Dynamic Replan #1] pos=(3433.7, 3276.4, 482.4) yaw=40.6°
+  Latency[vfg] target=(4949.7, 4201.8, 712.5) cross_track=25.8 m
+  Local(D*Lite)[graph] time=275.5 ms raw_len=10988.98 m
+  Local(D*Lite) smooth_len=11479.74 m
+  Global(D*Lite) time=280.6 ms raw_len=9570.81 m
+  Global(D*Lite) smooth_len=9743.53 m
+
+[ArduPilot:replan#1] mission_file: sim\ardupilot\output\dstarlite_qgc.waypoints
+[ArduPilot:replan#1] mission_alias: sim\ardupilot\output\dstarlite.waypoint

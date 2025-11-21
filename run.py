@@ -674,6 +674,7 @@ def main():
     da_smooth = results.get("Dubins-A*", {}).get("smooth_path")
     # Optional ArduPilot export/upload
     export_meta = None
+    hybrid_exporter = None
     if cfg.get("export_ardupilot"):
         def _select_export_path(preferred_key):
             def _choose(raw, smooth):
@@ -716,26 +717,54 @@ def main():
                     return nm, sel
             return None, None
 
+        from sim.ardupilot.bridge import export_path_for_ardupilot
+
+        class _HybridWaypointExporter:
+            def __init__(self, cfg_obj):
+                self.cfg = cfg_obj
+                self._last_sig = None
+
+            def _signature(self, path):
+                arr = np.asarray(path, dtype=float)
+                if arr.ndim != 2 or arr.shape[0] < 2:
+                    return None
+                return hash(arr.round(3).tobytes())
+
+            def export(self, path, algo_label, reason="initial"):
+                if path is None or len(path) < 2:
+                    return None
+                sig = self._signature(path)
+                if sig is None or sig == self._last_sig:
+                    return None
+                meta = export_path_for_ardupilot(path, self.cfg, algo_label=algo_label)
+                self._last_sig = sig
+                prefix = f"[ArduPilot:{reason}]"
+                print(f"{prefix} Exported path -> {meta.get('mission_path')}")
+                if meta.get("mission_alias_path"):
+                    print(f"{prefix} Alias -> {meta['mission_alias_path']}")
+                if meta.get("upload_status"):
+                    print(f"{prefix} Upload: {meta['upload_status']}")
+                if meta.get("upload_error"):
+                    print(f"{prefix} Upload error: {meta['upload_error']}")
+                try:
+                    with open("log.txt", "a", encoding="utf-8") as lf:
+                        lf.write(f"\n{prefix} mission_file: {meta.get('mission_path')}\n")
+                        if meta.get("mission_alias_path"):
+                            lf.write(f"{prefix} mission_alias: {meta.get('mission_alias_path')}\n")
+                        if meta.get("upload_status"):
+                            lf.write(f"{prefix} upload_status: {meta.get('upload_status')}\n")
+                        if meta.get("upload_error"):
+                            lf.write(f"{prefix} upload_error: {meta.get('upload_error')}\n")
+                except Exception:
+                    pass
+                return meta
+
+        hybrid_exporter = _HybridWaypointExporter(cfg)
         preferred = cfg.get("simulation_algorithm") or cfg.get("global_algorithm") or "auto"
         exp_name, exp_path = _select_export_path(preferred)
         if exp_path is not None and len(exp_path) >= 2:
             try:
-                from sim.ardupilot.bridge import export_path_for_ardupilot
-                export_meta = export_path_for_ardupilot(exp_path, cfg, algo_label=exp_name or "Path")
-                print(f"[ArduPilot] Exported path -> {export_meta.get('mission_path')}")
-                if export_meta.get("upload_status"):
-                    print(f"[ArduPilot] Upload: {export_meta['upload_status']}")
-                if export_meta.get("upload_error"):
-                    print(f"[ArduPilot] Upload error: {export_meta['upload_error']}")
-                try:
-                    with open("log.txt", "a", encoding="utf-8") as lf:
-                        lf.write("\n[ArduPilot] mission_file: " + str(export_meta.get("mission_path")) + "\n")
-                        if export_meta.get("upload_status"):
-                            lf.write("[ArduPilot] upload_status: " + str(export_meta.get("upload_status")) + "\n")
-                        if export_meta.get("upload_error"):
-                            lf.write("[ArduPilot] upload_error: " + str(export_meta.get("upload_error")) + "\n")
-                except Exception:
-                    pass
+                export_meta = hybrid_exporter.export(exp_path, exp_name or "Path", reason="initial")
             except Exception as exc:
                 print(f"[ArduPilot] Export failed: {exc}")
         else:
@@ -785,6 +814,7 @@ def main():
                 agent_kind = (cfg.get("simulation_agent") or "uav").lower()
                 uav_scale = float(cfg.get("simulation_uav_scale") or 200.0)
                 local_context = LocalPlannerContext(selected_path, cfg, obstacles)
+                local_label = (cfg.get("local_algorithm") or "").strip()
                 # Always overlay the raw nodes of the selected global algorithm
                 raw_nodes_map = {
                     "A*": a_path,
@@ -819,6 +849,17 @@ def main():
                                 pass
                         _log_line("")
                         _log_line(f"[Dynamic Replan #{ev_id}] pos={tuple(map(lambda v: round(float(v),1), cur_pos))} yaw={cur_yaw_deg:.1f}°")
+                        reason_tag = f"replan#{ev_id}"
+
+                        def _finalize_result(path_to_follow, raw_nodes, meta, label_hint=None):
+                            if hybrid_exporter is not None and path_to_follow is not None and len(path_to_follow) >= 2:
+                                lbl = label_hint or local_label or (selected_name or cfg.get("global_algorithm") or "Path")
+                                try:
+                                    hybrid_exporter.export(path_to_follow, lbl, reason=reason_tag)
+                                except Exception:
+                                    pass
+                            return path_to_follow, raw_nodes, meta
+
                         if local_context is not None:
                             local_context.update_obstacles(active_obs)
                         plan_start = tuple(cur_pos)
@@ -1080,7 +1121,9 @@ def main():
                                 # Compose label for visualization
                                 _smooth_lab = (cfg.get("curve_smoothing") or "off")
                                 meta["algo_label"] = f"Global: {selected_name} | Local: {local_used_flag} | Smoothing: {_smooth_lab}"
-                                return (lp_smooth if (use_smooth and lp_smooth is not None) else lp_path), lp_path, meta
+                                chosen_path = (lp_smooth if (use_smooth and lp_smooth is not None) else lp_path)
+                                label_hint = local_label or local_alg or selected_name or "Path"
+                                return _finalize_result(chosen_path, lp_path, meta, label_hint=label_hint)
                             meta = {"local_algo_used": "FAILED", "local_points": None,
                                     "algo_label": f"Global: {selected_name} | Local: FAILED | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"}
                             return None, None, meta
@@ -1140,7 +1183,7 @@ def main():
                                             "local_points": lp_path,
                                             "algo_label": f"Global: {selected_name} | Local: {local_used_flag} | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"
                                         }
-                                        return lp_smooth, lp_path, meta
+                                        return _finalize_result(lp_smooth, lp_path, meta, label_hint=(local_label or local_alg or selected_name))
                                 else:
                                     # compare raw
                                     if lp_raw_len is not None and gp_raw_len is not None and lp_raw_len + 1e-6 < gp_raw_len:
@@ -1151,7 +1194,7 @@ def main():
                                             "local_points": lp_path,
                                             "algo_label": f"Global: {selected_name} | Local: {local_used_flag} | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"
                                         }
-                                        return lp_path, lp_path, meta
+                                        return _finalize_result(lp_path, lp_path, meta, label_hint=(local_label or local_alg or selected_name))
                             except Exception:
                                 pass
                         # Use global path; report local status
@@ -1163,7 +1206,7 @@ def main():
                             "local_points": (lp_path if (lp_path is not None and len(lp_path) >= 2) else None),
                             "algo_label": f"Global: {selected_name} | Local: {lid} | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"
                         }
-                        return gp_smooth, new_raw_path, meta
+                        return _finalize_result(gp_smooth, new_raw_path, meta, label_hint=(selected_name or cfg.get("global_algorithm") or "Path"))
 
                     dynamic_cfg = {
                         "sensing_range": sensing,
