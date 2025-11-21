@@ -118,22 +118,22 @@ Parametreler: {
   "latency_predict_horizon": 2.0
 }
 
-Graf olusturma suresi: 2.652s
+Graf olusturma suresi: 2.572s
 Secilen algoritma: D*Lite
 Optimizasyon algoritmasi: prm
 Egri yumusatma: b_spline
 Lokal algoritma: D*Lite
 
 -- D*Lite --
-Arama suresi: 0.100s
-Genisletilen dugum sayisi: 98
-Ham yol uzunlugu: 13672.93 m
-Yumusatilmis yol uzunlugu: 13752.89 m
+Arama suresi: 0.109s
+Genisletilen dugum sayisi: 113
+Ham yol uzunlugu: 13694.57 m
+Yumusatilmis yol uzunlugu: 13765.08 m
 -- Reddedilen kenarlar --
 
-[Dynamic Replan #1] pos=(3595.9, 3109.0, 153.0) yaw=32.4°
-  Latency[vfg] target=(2089.3, 2150.4, 41.5) cross_track=30.7 m
-  Local(D*Lite)[graph] time=502.1 ms raw_len=13276.09 m
-  Local(D*Lite) smooth_len=13759.27 m
-  Global(D*Lite) time=478.1 ms raw_len=9983.94 m
-  Global(D*Lite) smooth_len=10396.70 m
+[Dynamic Replan #1] pos=(3711.6, 2900.5, 234.5) yaw=27.3°
+  Latency[vfg] target=(5295.4, 3733.7, 344.8) cross_track=19.9 m
+  Local(D*Lite)[graph] time=122.4 ms raw_len=10376.18 m
+  Local(D*Lite) smooth_len=10928.55 m
+  Global(D*Lite) time=122.6 ms raw_len=9386.58 m
+  Global(D*Lite) smooth_len=9554.89 m

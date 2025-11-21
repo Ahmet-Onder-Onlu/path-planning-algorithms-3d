@@ -8,6 +8,7 @@ import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d import Axes3D
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 import numpy as np
+from matplotlib import cbook
 from matplotlib.animation import FuncAnimation
 from typing import List, Tuple, Optional
 
@@ -16,6 +17,35 @@ from path_planner.utils import (
     required_turning_radius_chord, roll_from_turning_radius
 )
 from path_planner.graphs.prm import segment_in_obstacle
+
+
+def _sanitize_matplotlib_callbacks(fig):
+    """
+    Remove any stale or non-callable callback references attached to
+    Matplotlib artists to prevent TkAgg from crashing with
+    ``TypeError: 'str' object is not callable`` during draw events.
+    """
+    removed = 0
+    for artist in fig.findobj():
+        cb = getattr(artist, "_callbacks", None)
+        if cb is None or not isinstance(cb, cbook.CallbackRegistry):
+            continue
+        signals = list(cb.callbacks.items())
+        for signal, mapping in signals:
+            bad = []
+            for cid, ref in list(mapping.items()):
+                func = None
+                try:
+                    func = ref()
+                except Exception:
+                    func = None
+                if not callable(func):
+                    del mapping[cid]
+                    removed += 1
+            if not mapping:
+                cb.callbacks.pop(signal, None)
+    if removed:
+        print(f"Sanitized {removed} Matplotlib callback(s) that were not callable.")
 
 
 def _clean_obstacles(obstacles):
@@ -72,7 +102,7 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
         pts = np.array(samples, dtype=float)
         if pts.size:
             ax.scatter(pts[:, 0], pts[:, 1], pts[:, 2], 
-                      s=6, alpha=0.25, color='red', label='PRM samples')
+                      s=6, alpha=0.25, color='red', label='PRM samples', depthshade=False)
 
     # NOTE: We do NOT scatter raw_path points here to avoid confusion
     # with algorithm-selected nodes. Raw path is visualized as an orange
@@ -85,7 +115,7 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
         if astar_pts.size:
             ax.scatter(astar_pts[:, 0], astar_pts[:, 1], astar_pts[:, 2], 
                       s=25, alpha=0.9, color='black', label='A* selected points', 
-                      edgecolors='darkgray', linewidth=0.5, marker='o')
+                      edgecolors='darkgray', linewidth=0.5, marker='o', depthshade=False)
 
     # Show points selected by D* Lite
     if dstar_path:
@@ -93,7 +123,7 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
         if dsp.size:
             ax.scatter(dsp[:, 0], dsp[:, 1], dsp[:, 2],
                        s=22, alpha=0.9, color='purple', label='D*Lite selected points',
-                       edgecolors='white', linewidth=0.5, marker='^')
+                       edgecolors='white', linewidth=0.5, marker='^', depthshade=False)
 
     # Show obstacles (cylinders and/or boxes)
     for obs in obstacles or []:
@@ -143,15 +173,15 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
             lp = np.asarray(local_planner_points, dtype=float)
             if lp.size and lp.shape[0] >= 2:
                 ax.plot(lp[:, 0], lp[:, 1], lp[:, 2], '-', color='tab:blue', linewidth=0.7, alpha=0.5, label='Local planner path')
-                ax.scatter(lp[:, 0], lp[:, 1], lp[:, 2], s=16, c='tab:blue', alpha=0.7, marker='o', label='Local waypoints')
+                ax.scatter(lp[:, 0], lp[:, 1], lp[:, 2], s=16, c='tab:blue', alpha=0.7, marker='o', label='Local waypoints', depthshade=False)
         except Exception:
             pass
 
     # Start and goal points
     ax.scatter([start[0]], [start[1]], [start[2]], 
-              c='green', s=100, label='Start', marker='o')
+              c='green', s=100, label='Start', marker='o', depthshade=False)
     ax.scatter([goal[0]], [goal[1]], [goal[2]], 
-              c='magenta', s=100, label='Goal', marker='s')
+              c='magenta', s=100, label='Goal', marker='s', depthshade=False)
 
     # Theta* path (optional) — line + black nodes
     if theta_path:
@@ -162,7 +192,7 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
                     color='green', label='Theta* path')
             ax.scatter(t_pts[:, 0], t_pts[:, 1], t_pts[:, 2],
                        s=25, alpha=0.9, color='black', label='Theta* selected points',
-                       edgecolors='darkgray', linewidth=0.5, marker='o')
+                       edgecolors='darkgray', linewidth=0.5, marker='o', depthshade=False)
     # Theta* smoothed path
     if theta_smooth_path is not None:
         tsp = np.array(_clean_points(theta_smooth_path), dtype=float)
@@ -179,7 +209,7 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
                     color='purple', label='Lazy Theta* path')
             ax.scatter(lt_pts[:, 0], lt_pts[:, 1], lt_pts[:, 2],
                        s=25, alpha=0.9, color='black', label='Lazy Theta* selected points',
-                       edgecolors='darkgray', linewidth=0.5, marker='o')
+                       edgecolors='darkgray', linewidth=0.5, marker='o', depthshade=False)
     # Lazy Theta* smoothed path
     if lazy_theta_smooth_path is not None:
         ltsp = np.array(_clean_points(lazy_theta_smooth_path), dtype=float)
@@ -196,7 +226,7 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
                     color='hotpink', label='Dijkstra path')
             ax.scatter(d_pts[:, 0], d_pts[:, 1], d_pts[:, 2],
                        s=25, alpha=0.9, color='black', label='Dijkstra selected points',
-                       edgecolors='darkgray', linewidth=0.5, marker='o')
+                       edgecolors='darkgray', linewidth=0.5, marker='o', depthshade=False)
     if dijkstra_smooth_path is not None:
         dsp = np.array(_clean_points(dijkstra_smooth_path), dtype=float)
         if dsp.size:
@@ -237,6 +267,7 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
     ax.tick_params(labelsize=10)
     ax.grid(True, linewidth=0.3, alpha=0.3)
     ax.legend(loc='upper left')
+    _sanitize_matplotlib_callbacks(fig)
     
     # Dynamic title based on graph type and selected algorithms from params
     algos = []
@@ -520,7 +551,8 @@ def animate_simulation(bounds, obstacles, samples,
                 ax.scatter(ap[:, 0], ap[:, 1], ap[:, 2],
                            s=25, alpha=0.9, color='black',
                            edgecolors='darkgray', linewidth=0.5, marker='o',
-                           label=(nodes_label or f'{algo_label} nodes'))
+                           label=(nodes_label or f'{algo_label} nodes'),
+                           depthshade=False)
         except Exception:
             pass
 
@@ -530,7 +562,7 @@ def animate_simulation(bounds, obstacles, samples,
             lp = np.asarray(local_planner_points, dtype=float)
             if lp.size and lp.shape[0] >= 2:
                 ax.plot(lp[:, 0], lp[:, 1], lp[:, 2], '-', color='tab:blue', linewidth=0.7, alpha=0.5, label='Local planner path')
-                ax.scatter(lp[:, 0], lp[:, 1], lp[:, 2], s=16, c='tab:blue', alpha=0.7, marker='o', label='Local waypoints')
+                ax.scatter(lp[:, 0], lp[:, 1], lp[:, 2], s=16, c='tab:blue', alpha=0.7, marker='o', label='Local waypoints', depthshade=False)
         except Exception:
             pass
 
@@ -626,8 +658,8 @@ def animate_simulation(bounds, obstacles, samples,
 
     # Start/Goal
     start = path[0]; goal = path[-1]
-    ax.scatter([start[0]], [start[1]], [start[2]], c='green', s=80, marker='o', label='Start')
-    ax.scatter([goal[0]], [goal[1]], [goal[2]], c='magenta', s=80, marker='s', label='Goal')
+    ax.scatter([start[0]], [start[1]], [start[2]], c='green', s=80, marker='o', label='Start', depthshade=False)
+    ax.scatter([goal[0]], [goal[1]], [goal[2]], c='magenta', s=80, marker='s', label='Goal', depthshade=False)
 
     # Bounds
     ax.set_xlim(bounds[0]); ax.set_ylim(bounds[1]); ax.set_zlim(bounds[2])
@@ -653,6 +685,7 @@ def animate_simulation(bounds, obstacles, samples,
         pass
     ax.set_title(title)
     ax.legend(loc='upper left')
+    _sanitize_matplotlib_callbacks(fig)
 
     # Info box
     info = ax.text2D(0.01, 0.02, "", transform=ax.transAxes, fontsize=10, family='monospace',
@@ -804,7 +837,7 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
     if samples:
         pts = np.array(samples)
         if pts.size:
-            ax.scatter(pts[:, 0], pts[:, 1], pts[:, 2], s=6, alpha=0.25, color='red', label='Samples')
+            ax.scatter(pts[:, 0], pts[:, 1], pts[:, 2], s=6, alpha=0.25, color='red', label='Samples', depthshade=False)
 
     # Artists for obstacles; draw baseline
     def _draw_obs(ax, obs):
@@ -894,6 +927,7 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
     except Exception:
         pass
     ax.legend(loc='upper left')
+    _sanitize_matplotlib_callbacks(fig)
 
     # Resampler state and dynamic vars
     positions, yaw_deg, pitch_deg, roll_deg, times = _resample_path_by_speed(path_pts, speed, dt)
