@@ -80,6 +80,9 @@ def parse_args():
     p.add_argument("--simulation_speed_override", type=float, help="Override UAV speed for simulation (m/s)")
     p.add_argument("--simulation_agent", type=str, help="Agent glyph: point or uav")
     p.add_argument("--simulation_uav_scale", type=float, help="UAV glyph scale (meters)")
+    p.add_argument("--simulation_output_dir", type=str, help="Directory to store simulation media (GIF/MP4/frames)")
+    p.add_argument("--simulation_output_prefix", type=str, help="Filename prefix for simulation media exports")
+    p.add_argument("--simulation_save_media", type=str, help="Save simulation media true/false")
     # ArduPilot export / upload (optional)
     p.add_argument("--export_ardupilot", action="store_true", help="Export selected path to ArduPilot WPL/JSON/NPY")
     p.add_argument("--ardupilot_origin_lat", type=float, help="Origin latitude for ENU->GPS conversion")
@@ -144,6 +147,9 @@ def load_params(args):
         "simulation_speed_override": cfg.get("simulation_speed_override") if getattr(args, 'simulation_speed_override', None) is None else args.simulation_speed_override,
         "simulation_agent": cfg.get("simulation_agent") if getattr(args, 'simulation_agent', None) is None else args.simulation_agent,
         "simulation_uav_scale": cfg.get("simulation_uav_scale") if getattr(args, 'simulation_uav_scale', None) is None else args.simulation_uav_scale,
+        "simulation_output_dir": cfg.get("simulation_output_dir") if getattr(args, 'simulation_output_dir', None) is None else args.simulation_output_dir,
+        "simulation_output_prefix": cfg.get("simulation_output_prefix") if getattr(args, 'simulation_output_prefix', None) is None else args.simulation_output_prefix,
+        "simulation_save_media": cfg.get("simulation_save_media") if getattr(args, 'simulation_save_media', None) is None else (str(args.simulation_save_media).lower() == "true"),
         # ArduPilot export/upload (optional)
         "export_ardupilot": bool(cfg.get("export_ardupilot")) or bool(getattr(args, 'export_ardupilot', False)),
         "ardupilot_origin_lat": cfg.get("ardupilot_origin_lat") if getattr(args, 'ardupilot_origin_lat', None) is None else args.ardupilot_origin_lat,
@@ -630,6 +636,9 @@ def main():
                         max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
                         start_yaw_deg=cfg.get("start_yaw_deg")
                     )
+            if sp is not None:
+                # Ensure downstream consumers always see plain Python lists, not numpy arrays.
+                sp = np.asarray(sp, dtype=float).tolist()
             data["smooth_path"] = sp
             data["smooth_len"] = path_length(sp) if sp is not None else None
         else:
@@ -640,6 +649,16 @@ def main():
         f.write(f"Graf tipi: {graph_type}\n")
         f.write(f"Parametreler: {json.dumps(cfg, indent=2, ensure_ascii=False)}\n\n")
         f.write(f"Graf olusturma suresi: {t_graph:.3f}s\n")
+        if dl_path:
+            dl_stats = results.get("D*Lite", {}).get("stats", {})
+            dl_time = dl_stats.get("time")
+            dl_len = results.get("D*Lite", {}).get("raw_len")
+            f.write(">> D*Lite ilk global rota bilgisi <<\n")
+            if dl_len is not None:
+                f.write(f"Toplam yol uzunlugu: {dl_len:.2f} m\n")
+            if dl_time is not None:
+                f.write(f"Hesaplama suresi: {dl_time:.3f} s\n")
+            f.write(f" Hedef nokta: {tuple(cfg.get('goal') or [])}\n\n")
         f.write(f"Secilen algoritma: {cfg['global_algorithm']}\n")
         f.write(f"Optimizasyon algoritmasi: {cfg['optimization_algorithm']}\n")
         f.write(f"Egri yumusatma: {cfg['curve_smoothing']}\n")
@@ -769,6 +788,36 @@ def main():
                 print(f"[ArduPilot] Export failed: {exc}")
         else:
             print("[ArduPilot] No valid path to export.")
+
+        def _log_export_meta(tag, meta_obj):
+            if not meta_obj:
+                return
+            try:
+                with open("log.txt", "a", encoding="utf-8") as lf:
+                    lf.write(f"[ArduPilotExport] {tag} mission_file={meta_obj.get('mission_path')}\n")
+                    lf.write(f"[ArduPilotExport] {tag} json_file={meta_obj.get('json_path')}\n")
+                    lf.write(f"[ArduPilotExport] {tag} npy_file={meta_obj.get('npy_path')}\n")
+            except Exception:
+                pass
+
+        def _export_specific(path, label):
+            if path is None or len(path) < 2:
+                return None
+            try:
+                meta = export_path_for_ardupilot(path, cfg, algo_label=label)
+                print(f"[ArduPilot:extra] Exported {label} -> {meta.get('mission_path')}")
+                _log_export_meta(label, meta)
+                return meta
+            except Exception as exc:
+                print(f"[ArduPilot:extra] Export failed for {label}: {exc}")
+                return None
+
+        if dl_path is not None and len(dl_path) >= 2:
+            _export_specific(dl_path, "DStarLite_raw")
+        if dl_smooth is not None and len(dl_smooth) >= 2:
+            _export_specific(dl_smooth, "DStarLite_bspline")
+            _export_specific(dl_smooth, "DStarLite_bspline_initial")
+            _export_specific(dl_smooth, "DStarLite_bspline_no_dynamic")
     if d_path or a_path or t_path or lt_path or dl_path:
         viz_mode = (cfg.get("visualization_mode") or "static").lower()
         if viz_mode == "simulation":
@@ -813,6 +862,8 @@ def main():
                 sim_speed = float(cfg.get("simulation_speed_override") or cfg["speed"])
                 agent_kind = (cfg.get("simulation_agent") or "uav").lower()
                 uav_scale = float(cfg.get("simulation_uav_scale") or 200.0)
+                sim_save_media = cfg.get("simulation_save_media")
+                save_media_flag = True if sim_save_media is None else bool(sim_save_media)
                 local_context = LocalPlannerContext(selected_path, cfg, obstacles)
                 local_label = (cfg.get("local_algorithm") or "").strip()
                 # Always overlay the raw nodes of the selected global algorithm
@@ -850,6 +901,7 @@ def main():
                         _log_line("")
                         _log_line(f"[Dynamic Replan #{ev_id}] pos={tuple(map(lambda v: round(float(v),1), cur_pos))} yaw={cur_yaw_deg:.1f}°")
                         reason_tag = f"replan#{ev_id}"
+                        plan_start_time = time.perf_counter()
 
                         def _finalize_result(path_to_follow, raw_nodes, meta, label_hint=None):
                             if hybrid_exporter is not None and path_to_follow is not None and len(path_to_follow) >= 2:
@@ -858,6 +910,18 @@ def main():
                                     hybrid_exporter.export(path_to_follow, lbl, reason=reason_tag)
                                 except Exception:
                                     pass
+                            duration = time.perf_counter() - plan_start_time
+                            path_len = None
+                            if path_to_follow is not None and len(path_to_follow) >= 2:
+                                try:
+                                    path_len = path_length(path_to_follow)
+                                except Exception:
+                                    path_len = None
+                            goal_tuple = tuple(cfg.get("goal") or ())
+                            if path_len is not None:
+                                _log_line(f"[Dynamic Replan #{ev_id}] yeni rota uzunlugu={path_len:.2f} m hesaplama_suresi={duration:.3f} s hedef={goal_tuple}")
+                            else:
+                                _log_line(f"[Dynamic Replan #{ev_id}] rota olusamadi hesaplama_suresi={duration:.3f} s hedef={goal_tuple}")
                             return path_to_follow, raw_nodes, meta
 
                         if local_context is not None:
@@ -1225,7 +1289,10 @@ def main():
                         algo_nodes=nodes_for_overlay, nodes_label=(f"{selected_name} nodes" if selected_name else "nodes"),
                         dynamic_cfg=dynamic_cfg, replan_cb=_replan_cb,
                         local_planner_points=None,
-                        algo_meta={"algo_label": _algo_label, "local_algo_used": _local_used}
+                        algo_meta={"algo_label": _algo_label, "local_algo_used": _local_used},
+                        media_dir=cfg.get("simulation_output_dir"),
+                        media_prefix=cfg.get("simulation_output_prefix") or selected_name or "Path",
+                        save_media=save_media_flag
                     )
                 else:
                     _local_used = cfg.get("local_algorithm") or "Global-only"
@@ -1244,7 +1311,10 @@ def main():
                         algo_nodes=nodes_for_overlay,
                         nodes_label=(f"{selected_name} nodes" if selected_name else "nodes"),
                         local_planner_points=None,
-                        algo_meta={"algo_label": _algo_label, "local_algo_used": _local_used}
+                        algo_meta={"algo_label": _algo_label, "local_algo_used": _local_used},
+                        media_dir=cfg.get("simulation_output_dir"),
+                        media_prefix=cfg.get("simulation_output_prefix") or selected_name or "Path",
+                        save_media=save_media_flag
                     )
             else:
                 print("No valid path for simulation; falling back to static visualization.")

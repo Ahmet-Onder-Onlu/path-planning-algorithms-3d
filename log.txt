@@ -1,7 +1,7 @@
 ==== UAV Yol Planlama Sistemi Log ====
 Graf tipi: PRM-obs-biased
 Parametreler: {
-  "num_samples": 3000,
+  "num_samples": 2000,
   "k": 100,
   "r_min": 55.0,
   "speed": 50.0,
@@ -20,7 +20,7 @@ Parametreler: {
   ],
   "seed": 0,
   "start_yaw_deg": 20.0,
-  "show_plot": true,
+  "show_plot": false,
   "global_algorithm": "D*Lite",
   "optimization_algorithm": "prm",
   "curve_smoothing": "b_spline",
@@ -41,17 +41,20 @@ Parametreler: {
   "octree_min_size": 10.0,
   "visualization_mode": "simulation",
   "simulation_dt": 0.1,
-  "simulation_algorithm": "auto",
+  "simulation_algorithm": "dstarlite",
   "simulation_use_smooth": true,
-  "simulation_playback_speed": 4.0,
+  "simulation_playback_speed": 8.0,
   "simulation_speed_override": 400.0,
   "simulation_agent": "uav",
   "simulation_uav_scale": 220.0,
+  "simulation_output_dir": "output_gif",
+  "simulation_output_prefix": "dstar_lite_fast",
+  "simulation_save_media": false,
   "export_ardupilot": true,
-  "ardupilot_origin_lat": 47.397742,
-  "ardupilot_origin_lon": 8.545594,
+  "ardupilot_origin_lat": 41.03573,
+  "ardupilot_origin_lon": 28.9876,
   "ardupilot_origin_alt": 488.0,
-  "ardupilot_output_dir": "sim/ardupilot/output",
+  "ardupilot_output_dir": "sim/output",
   "ardupilot_upload": false,
   "ardupilot_endpoint": "tcp:127.0.0.1:5760",
   "obstacles": [
@@ -118,28 +121,35 @@ Parametreler: {
   "latency_predict_horizon": 2.0
 }
 
-Graf olusturma suresi: 2.556s
+Graf olusturma suresi: 1.562s
+>> D*Lite ilk global rota bilgisi <<
+Toplam yol uzunlugu: 12028.36 m
+Hesaplama suresi: 0.039 s
+ Hedef nokta: (9000, 7000, 1000)
+
 Secilen algoritma: D*Lite
 Optimizasyon algoritmasi: prm
 Egri yumusatma: b_spline
 Lokal algoritma: D*Lite
 
 -- D*Lite --
-Arama suresi: 0.085s
-Genisletilen dugum sayisi: 79
-Ham yol uzunlugu: 13698.72 m
-Yumusatilmis yol uzunlugu: 13799.68 m
+Arama suresi: 0.039s
+Genisletilen dugum sayisi: 40
+Ham yol uzunlugu: 12028.36 m
+Yumusatilmis yol uzunlugu: 12080.55 m
 -- Reddedilen kenarlar --
 
-[ArduPilot:initial] mission_file: sim\ardupilot\output\dstarlite_qgc.waypoints
-[ArduPilot:initial] mission_alias: sim\ardupilot\output\dstarlite.waypoint
-
-[Dynamic Replan #1] pos=(3433.7, 3276.4, 482.4) yaw=40.6°
-  Latency[vfg] target=(4949.7, 4201.8, 712.5) cross_track=25.8 m
-  Local(D*Lite)[graph] time=275.5 ms raw_len=10988.98 m
-  Local(D*Lite) smooth_len=11479.74 m
-  Global(D*Lite) time=280.6 ms raw_len=9570.81 m
-  Global(D*Lite) smooth_len=9743.53 m
-
-[ArduPilot:replan#1] mission_file: sim\ardupilot\output\dstarlite_qgc.waypoints
-[ArduPilot:replan#1] mission_alias: sim\ardupilot\output\dstarlite.waypoint
+[ArduPilot:initial] mission_file: sim\output\dstarlite_qgc.waypoints
+[ArduPilot:initial] mission_alias: sim\output\dstarlite.waypoint
+[ArduPilotExport] DStarLite_raw mission_file=sim\output\dstarlite_raw_qgc.waypoints
+[ArduPilotExport] DStarLite_raw json_file=sim\output\dstarlite_raw_path.json
+[ArduPilotExport] DStarLite_raw npy_file=sim\output\dstarlite_raw_path.npy
+[ArduPilotExport] DStarLite_bspline mission_file=sim\output\dstarlite_bspline_qgc.waypoints
+[ArduPilotExport] DStarLite_bspline json_file=sim\output\dstarlite_bspline_path.json
+[ArduPilotExport] DStarLite_bspline npy_file=sim\output\dstarlite_bspline_path.npy
+[ArduPilotExport] DStarLite_bspline_initial mission_file=sim\output\dstarlite_bspline_initial_qgc.waypoints
+[ArduPilotExport] DStarLite_bspline_initial json_file=sim\output\dstarlite_bspline_initial_path.json
+[ArduPilotExport] DStarLite_bspline_initial npy_file=sim\output\dstarlite_bspline_initial_path.npy
+[ArduPilotExport] DStarLite_bspline_no_dynamic mission_file=sim\output\dstarlite_bspline_no_dynamic_qgc.waypoints
+[ArduPilotExport] DStarLite_bspline_no_dynamic json_file=sim\output\dstarlite_bspline_no_dynamic_path.json
+[ArduPilotExport] DStarLite_bspline_no_dynamic npy_file=sim\output\dstarlite_bspline_no_dynamic_path.npy

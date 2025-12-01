@@ -4,6 +4,8 @@ Visualize path planning results using matplotlib
 """
 import math
 import concurrent.futures
+import shutil
+from pathlib import Path
 import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d import Axes3D
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
@@ -72,6 +74,33 @@ def _clean_points(seq):
         except Exception:
             continue
     return pts
+
+
+def _media_slug(name: Optional[str]) -> str:
+    """Return a filesystem-friendly stem for saving animations."""
+    if not name:
+        return "simulation"
+    raw = str(name).strip().lower().replace(" ", "_")
+    out = []
+    last_underscore = False
+    for ch in raw:
+        if ch.isalnum():
+            out.append(ch)
+            last_underscore = False
+        else:
+            if not last_underscore:
+                out.append("_")
+                last_underscore = True
+    slug = "".join(out).strip("_")
+    return slug or "simulation"
+
+
+def _ffmpeg_available() -> bool:
+    """Return True if ffmpeg executable is on PATH."""
+    try:
+        return shutil.which("ffmpeg") is not None
+    except Exception:
+        return False
 
 
 def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal, show_plot=False, params=None, graph_type="PRM", astar_path=None, theta_path=None, lazy_theta_path=None, theta_smooth_path=None, lazy_theta_smooth_path=None, dijkstra_path=None, dijkstra_smooth_path=None, dstar_path=None, dstar_smooth_path=None, dubins_path=None, dubins_smooth_path=None, local_planner_points=None, algo_label=None):
@@ -480,7 +509,10 @@ def animate_simulation(bounds, obstacles, samples,
                        algo_nodes: Optional[List[Tuple[float, float, float]]] = None,
                        nodes_label: Optional[str] = None,
                        local_planner_points: Optional[List[Tuple[float, float, float]]] = None,
-                       algo_meta: Optional[dict] = None):
+                       algo_meta: Optional[dict] = None,
+                       media_dir: Optional[str] = None,
+                       media_prefix: Optional[str] = None,
+                       save_media: bool = True):
     """
     Animate following the path at constant speed using Matplotlib.
     Saves to simulation.gif if show_plot is False.
@@ -727,35 +759,67 @@ def animate_simulation(bounds, obstacles, samples,
         info.set_text(info_str)
         return agent_line, head_line, info
 
-    # Playback interval (ms) scaled by playback_speed
-    interval_ms = max(10, int((dt * 1000.0) / max(1e-6, float(playback_speed))))
-    ani = FuncAnimation(fig, update, frames=frame_indices, interval=interval_ms,
-                        blit=False, save_count=len(frame_indices))
+    need_animation = show_plot or save_media
+    ani = None
+    if need_animation:
+        interval_ms = max(10, int((dt * 1000.0) / max(1e-6, float(playback_speed))))
+        ani = FuncAnimation(fig, update, frames=frame_indices, interval=interval_ms,
+                            blit=False, save_count=len(frame_indices))
+    else:
+        plt.close(fig)
+        return
 
     if show_plot:
         plt.show()
-    else:
-        # Try GIF first (Pillow)
-        try:
-            from matplotlib.animation import PillowWriter
-            fps = max(1, int(round((1.0 / max(1e-3, dt)) * max(1e-6, float(playback_speed)))))
-            ani.save('simulation.gif', writer=PillowWriter(fps=fps))
-            print('Simulation saved to simulation.gif')
-        except Exception as e:
-            print('GIF save failed, fallback to MP4 or PNG frames:', e)
-            try:
-                ani.save('simulation.mp4', writer='ffmpeg', fps=max(1, int(round(1.0 / max(1e-3, dt)))))
-                print('Simulation saved to simulation.mp4')
-            except Exception as e2:
-                # Final fallback: save frames
-                import os
-                outdir = 'sim_frames'
-                os.makedirs(outdir, exist_ok=True)
-                for i in frame_indices:
-                    update(i)
-                    plt.savefig(f"{outdir}/frame_{i:04d}.png", dpi=120)
-                print(f'Simulation frames saved to {outdir}/')
+        return
+    if not save_media:
         plt.close(fig)
+        return
+    save_dir = Path(media_dir) if media_dir else Path(".")
+    try:
+        save_dir.mkdir(parents=True, exist_ok=True)
+    except Exception:
+        pass
+    stem = _media_slug(media_prefix or algo_label or "simulation")
+    gif_path = save_dir / f"{stem}.gif"
+    mp4_path = save_dir / f"{stem}.mp4"
+    frame_dir = save_dir / f"{stem}_frames"
+    # Try GIF first (Pillow)
+    try:
+        from matplotlib.animation import PillowWriter
+        fps = max(1, int(round((1.0 / max(1e-3, dt)) * max(1e-6, float(playback_speed)))))
+        ani.save(gif_path, writer=PillowWriter(fps=fps))
+        print(f'Simulation saved to {gif_path}')
+    except Exception as e:
+        print('GIF save failed, fallback to MP4 or PNG frames:', e)
+        mp4_saved = False
+        if _ffmpeg_available():
+            try:
+                ani.save(mp4_path, writer='ffmpeg', fps=max(1, int(round(1.0 / max(1e-3, dt)))))
+                print(f'Simulation saved to {mp4_path}')
+                mp4_saved = True
+            except Exception as e2:
+                print('FFmpeg save failed:', e2)
+        if not mp4_saved:
+            frame_dir.mkdir(parents=True, exist_ok=True)
+            frame_files = []
+            for i in frame_indices:
+                update(i)
+                frame_path = frame_dir / f"frame_{i:04d}.png"
+                plt.savefig(frame_path, dpi=120)
+                frame_files.append(frame_path)
+            print(f'Simulation frames saved to {frame_dir}/')
+            # Assemble GIF manually via Pillow (if available)
+            try:
+                from PIL import Image
+                images = [Image.open(fp) for fp in frame_files if fp.exists()]
+                if images:
+                    frame_duration = max(20, int((dt * 1000.0) / max(1e-6, float(playback_speed))))
+                    images[0].save(gif_path, save_all=True, append_images=images[1:], duration=frame_duration, loop=0)
+                    print(f'Simulation saved to {gif_path}')
+            except Exception as pil_err:
+                print(f'GIF assemble failed: {pil_err}')
+    plt.close(fig)
 
 
 def animate_dynamic_simulation(bounds, obstacles, samples,
@@ -774,7 +838,10 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
                                dynamic_cfg: Optional[dict] = None,
                                replan_cb=None,
                                local_planner_points: Optional[List[Tuple[float, float, float]]] = None,
-                               algo_meta: Optional[dict] = None):
+                               algo_meta: Optional[dict] = None,
+                               media_dir: Optional[str] = None,
+                               media_prefix: Optional[str] = None,
+                               save_media: bool = True):
     """
     Dynamic version of the simulation which can spawn new obstacles and trigger
     replanning using a callback when the remaining path intersects any newly
@@ -1084,36 +1151,65 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
         step += 1
         return agent_line, head_line, info
 
-    interval_ms = max(10, int((dt * 1000.0) / max(1e-6, float(playback_speed))))
-    ani = FuncAnimation(fig, update, frames=range(10**9), interval=interval_ms, blit=False)
+    need_animation = show_plot or save_media
+    ani = None
+    if need_animation:
+        interval_ms = max(10, int((dt * 1000.0) / max(1e-6, float(playback_speed))))
+        ani = FuncAnimation(fig, update, frames=range(10**9), interval=interval_ms, blit=False)
+    else:
+        plt.close()
+        return
 
     if show_plot:
         plt.show()
-    else:
-        # Headless save: prefer ffmpeg, else fall back to GIF, else frames.
-        fps = max(1, int(round((1.0 / max(1e-3, dt)) * max(1e-6, float(playback_speed)))))
-        saved = False
+        return
+    if not save_media:
+        plt.close()
+        return
+    save_dir = Path(media_dir) if media_dir else Path(".")
+    try:
+        save_dir.mkdir(parents=True, exist_ok=True)
+    except Exception:
+        pass
+    stem = _media_slug(media_prefix or algo_label or "simulation")
+    gif_path = save_dir / f"{stem}.gif"
+    mp4_path = save_dir / f"{stem}.mp4"
+    frame_dir = save_dir / f"{stem}_frames"
+    fps = max(1, int(round((1.0 / max(1e-3, dt)) * max(1e-6, float(playback_speed)))))
+    saved = False
+    if _ffmpeg_available():
         try:
             from matplotlib.animation import FFMpegWriter
-            ani.save('simulation.mp4', writer=FFMpegWriter(fps=fps))
-            print('Simulation saved to simulation.mp4')
+            ani.save(mp4_path, writer=FFMpegWriter(fps=fps))
+            print(f'Simulation saved to {mp4_path}')
             saved = True
         except Exception as e_ff:
             print('FFmpeg save failed, trying GIF:', e_ff)
-            try:
-                from matplotlib.animation import PillowWriter
-                ani.save('simulation.gif', writer=PillowWriter(fps=fps))
-                print('Simulation saved to simulation.gif')
-                saved = True
-            except Exception as e_gif:
-                print('GIF save failed, dumping PNG frames instead:', e_gif)
-        if not saved:
-            import os
-            outdir = 'sim_frames'
-            os.makedirs(outdir, exist_ok=True)
-            # best-effort fixed frame dump
-            for idx in range(min(300, len(positions))):
-                update(0)
-                plt.savefig(f"{outdir}/frame_{idx:04d}.png", dpi=120)
-            print(f'Simulation frames saved to {outdir}/')
-        plt.close()
+    if not saved:
+        try:
+            from matplotlib.animation import PillowWriter
+            ani.save(gif_path, writer=PillowWriter(fps=fps))
+            print(f'Simulation saved to {gif_path}')
+            saved = True
+        except Exception as e_gif:
+            print('GIF save failed, dumping PNG frames instead:', e_gif)
+    if not saved:
+        frame_dir.mkdir(parents=True, exist_ok=True)
+        frame_files = []
+        max_frames = min(300, len(positions)) or len(positions)
+        for idx in range(max_frames):
+            update(idx if idx < len(positions) else 0)
+            frame_path = frame_dir / f"frame_{idx:04d}.png"
+            plt.savefig(frame_path, dpi=120)
+            frame_files.append(frame_path)
+        print(f'Simulation frames saved to {frame_dir}/')
+        try:
+            from PIL import Image
+            images = [Image.open(fp) for fp in frame_files if fp.exists()]
+            if images:
+                frame_duration = max(20, int((dt * 1000.0) / max(1e-6, float(playback_speed))))
+                images[0].save(gif_path, save_all=True, append_images=images[1:], duration=frame_duration, loop=0)
+                print(f'Simulation saved to {gif_path}')
+        except Exception as pil_err:
+            print(f'GIF assemble failed: {pil_err}')
+    plt.close()
