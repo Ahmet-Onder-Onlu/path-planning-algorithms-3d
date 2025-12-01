@@ -83,6 +83,9 @@ def parse_args():
     p.add_argument("--simulation_output_dir", type=str, help="Directory to store simulation media (GIF/MP4/frames)")
     p.add_argument("--simulation_output_prefix", type=str, help="Filename prefix for simulation media exports")
     p.add_argument("--simulation_save_media", type=str, help="Save simulation media true/false")
+    # Dynamic replanning parameters
+    p.add_argument("--dynamic_mode", type=str, help="Enable dynamic replanning (on/off)")
+    p.add_argument("--dynamic_sensing_range", type=float, help="Dynamic obstacle sensing range (m)")
     # ArduPilot export / upload (optional)
     p.add_argument("--export_ardupilot", action="store_true", help="Export selected path to ArduPilot WPL/JSON/NPY")
     p.add_argument("--ardupilot_origin_lat", type=float, help="Origin latitude for ENU->GPS conversion")
@@ -91,6 +94,8 @@ def parse_args():
     p.add_argument("--ardupilot_output_dir", type=str, help="Output directory for ArduPilot exports")
     p.add_argument("--ardupilot_upload", action="store_true", help="Upload mission to ArduPilot via MAVLink")
     p.add_argument("--ardupilot_endpoint", type=str, help="MAVLink endpoint for upload (default udp:127.0.0.1:14550)")
+    p.add_argument("--ardupilot_write_alias", type=str, help="Write legacy .waypoint alias (true/false)")
+    p.add_argument("--ardupilot_extra_exports", type=str, help="Export raw/smoothed mission variants (true/false)")
     return p.parse_args()
 
 def load_params(args):
@@ -103,6 +108,18 @@ def load_params(args):
     # Apply CLI overrides only if provided
     def override(key, arg_val):
         return arg_val if arg_val is not None else cfg.get(key)
+
+    def parse_bool_opt(value):
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            return value
+        sval = str(value).strip().lower()
+        if sval in ("1", "true", "yes", "on"):
+            return True
+        if sval in ("0", "false", "no", "off"):
+            return False
+        raise ValueError(f"Cannot parse boolean value from {value!r}")
 
     merged = {
         "num_samples": override("num_samples", args.num_samples),
@@ -158,6 +175,8 @@ def load_params(args):
         "ardupilot_output_dir": cfg.get("ardupilot_output_dir") if getattr(args, 'ardupilot_output_dir', None) is None else args.ardupilot_output_dir,
         "ardupilot_upload": bool(cfg.get("ardupilot_upload")) or bool(getattr(args, 'ardupilot_upload', False)),
         "ardupilot_endpoint": cfg.get("ardupilot_endpoint") if getattr(args, 'ardupilot_endpoint', None) is None else args.ardupilot_endpoint,
+        "ardupilot_write_alias": None,
+        "ardupilot_extra_exports": None,
         # Obstacles (list of cylinders: [ox, oy, oz0, radius, height])
         "obstacles": cfg.get("obstacles", []),
         # PRM sampling options (optional)
@@ -170,8 +189,8 @@ def load_params(args):
         # Grid resolution (optional; used when optimization_algorithm == "none" a.k.a Grid)
         "grid_resolution": cfg.get("grid_resolution"),
         # Dynamic environment parameters (optional)
-        "dynamic_mode": cfg.get("dynamic_mode"),
-        "dynamic_sensing_range": cfg.get("dynamic_sensing_range"),
+        "dynamic_mode": override("dynamic_mode", getattr(args, "dynamic_mode", None)),
+        "dynamic_sensing_range": override("dynamic_sensing_range", getattr(args, "dynamic_sensing_range", None)),
         "dynamic_obstacles": cfg.get("dynamic_obstacles"),
         # Local planning coordination toggles
         "local_corridor_enable": cfg.get("local_corridor_enable"),
@@ -190,6 +209,62 @@ def load_params(args):
         "latency_predict_delay": cfg.get("latency_predict_delay"),
         "latency_predict_horizon": cfg.get("latency_predict_horizon"),
     }
+
+    alias_pref = getattr(args, "ardupilot_write_alias", None)
+    if alias_pref is None:
+        alias_pref = cfg.get("ardupilot_write_alias", None)
+    alias_val = parse_bool_opt(alias_pref)
+    merged["ardupilot_write_alias"] = alias_val if alias_val is not None else False
+
+    extra_pref = getattr(args, "ardupilot_extra_exports", None)
+    if extra_pref is None:
+        extra_pref = cfg.get("ardupilot_extra_exports", None)
+    extra_val = parse_bool_opt(extra_pref)
+    merged["ardupilot_extra_exports"] = extra_val if extra_val is not None else False
+
+    dyn_list = merged.get("dynamic_obstacles")
+    if dyn_list is None:
+        dyn_list = []
+    if isinstance(dyn_list, (list, tuple)):
+        dyn_seq = list(dyn_list)
+    else:
+        dyn_seq = [dyn_list] if dyn_list not in (None, "") else []
+    cleaned_dyn = []
+    for entry in dyn_seq:
+        if entry is None:
+            continue
+        payload = entry
+        spawn_time = 0.0
+        if isinstance(entry, dict):
+            payload = entry.get("data") or entry.get("shape")
+            spawn_time = entry.get("time", entry.get("spawn_time", 0.0))
+        if payload is None:
+            continue
+        try:
+            arr = np.asarray(payload, dtype=float).reshape(-1)
+        except Exception:
+            continue
+        if arr.size < 5:
+            continue
+        try:
+            spawn_time = float(spawn_time)
+        except Exception:
+            spawn_time = 0.0
+        cleaned_dyn.append({
+            "time": spawn_time,
+            "data": arr.tolist()
+        })
+    merged["dynamic_obstacles"] = cleaned_dyn
+    dyn_mode_pref = getattr(args, "dynamic_mode", None)
+    if dyn_mode_pref is None:
+        dyn_mode_pref = cfg.get("dynamic_mode")
+    dyn_mode_flag = parse_bool_opt(dyn_mode_pref)
+    if dyn_mode_flag is None:
+        dyn_mode_flag = str(dyn_mode_pref or "").strip().lower() in ("on", "dynamic", "enable", "enabled")
+    if not dyn_mode_flag or not cleaned_dyn:
+        merged["dynamic_mode"] = "off"
+    else:
+        merged["dynamic_mode"] = "on"
 
     # CLI overrides for grid resolution
     if getattr(args, "grid_nx", None) is not None or getattr(args, "grid_ny", None) is not None or getattr(args, "grid_nz", None) is not None:
@@ -791,7 +866,7 @@ def main():
 
         def _log_export_meta(tag, meta_obj):
             if not meta_obj:
-                return
+                return None
             try:
                 with open("log.txt", "a", encoding="utf-8") as lf:
                     lf.write(f"[ArduPilotExport] {tag} mission_file={meta_obj.get('mission_path')}\n")
@@ -800,24 +875,25 @@ def main():
             except Exception:
                 pass
 
-        def _export_specific(path, label):
-            if path is None or len(path) < 2:
-                return None
-            try:
-                meta = export_path_for_ardupilot(path, cfg, algo_label=label)
-                print(f"[ArduPilot:extra] Exported {label} -> {meta.get('mission_path')}")
-                _log_export_meta(label, meta)
-                return meta
-            except Exception as exc:
-                print(f"[ArduPilot:extra] Export failed for {label}: {exc}")
-                return None
+        if cfg.get("ardupilot_extra_exports"):
+            def _export_specific(path, label):
+                if path is None or len(path) < 2:
+                    return None
+                try:
+                    meta = export_path_for_ardupilot(path, cfg, algo_label=label)
+                    print(f"[ArduPilot:extra] Exported {label} -> {meta.get('mission_path')}")
+                    _log_export_meta(label, meta)
+                    return meta
+                except Exception as exc:
+                    print(f"[ArduPilot:extra] Export failed for {label}: {exc}")
+                    return None
 
-        if dl_path is not None and len(dl_path) >= 2:
-            _export_specific(dl_path, "DStarLite_raw")
-        if dl_smooth is not None and len(dl_smooth) >= 2:
-            _export_specific(dl_smooth, "DStarLite_bspline")
-            _export_specific(dl_smooth, "DStarLite_bspline_initial")
-            _export_specific(dl_smooth, "DStarLite_bspline_no_dynamic")
+            if dl_path is not None and len(dl_path) >= 2:
+                _export_specific(dl_path, "DStarLite_raw")
+            if dl_smooth is not None and len(dl_smooth) >= 2:
+                _export_specific(dl_smooth, "DStarLite_bspline")
+                _export_specific(dl_smooth, "DStarLite_bspline_initial")
+                _export_specific(dl_smooth, "DStarLite_bspline_no_dynamic")
     if d_path or a_path or t_path or lt_path or dl_path:
         viz_mode = (cfg.get("visualization_mode") or "static").lower()
         if viz_mode == "simulation":
@@ -864,6 +940,10 @@ def main():
                 uav_scale = float(cfg.get("simulation_uav_scale") or 200.0)
                 sim_save_media = cfg.get("simulation_save_media")
                 save_media_flag = True if sim_save_media is None else bool(sim_save_media)
+                sim_show_plot = bool(cfg.get("show_plot"))
+                if not sim_show_plot and not save_media_flag:
+                    sim_show_plot = True
+                    print("[Simulation] visualization_mode='simulation' requested without output; enabling on-screen playback.")
                 local_context = LocalPlannerContext(selected_path, cfg, obstacles)
                 local_label = (cfg.get("local_algorithm") or "").strip()
                 # Always overlay the raw nodes of the selected global algorithm
@@ -1283,7 +1363,7 @@ def main():
                     animate_dynamic_simulation(
                         bounds, obstacles, samples,
                         path=selected_path,
-                        speed=sim_speed, dt=dt, show_plot=cfg["show_plot"], params=cfg,
+                        speed=sim_speed, dt=dt, show_plot=sim_show_plot, params=cfg,
                         graph_type=graph_type, algo_label=selected_name or "Path",
                         playback_speed=playback, agent_type=agent_kind, uav_scale=uav_scale,
                         algo_nodes=nodes_for_overlay, nodes_label=(f"{selected_name} nodes" if selected_name else "nodes"),
@@ -1303,7 +1383,7 @@ def main():
                         path=selected_path,
                         speed=sim_speed,
                         dt=dt,
-                        show_plot=cfg["show_plot"],
+                        show_plot=sim_show_plot,
                         params=cfg, graph_type=graph_type, algo_label=selected_name or "Path",
                         playback_speed=playback,
                         agent_type=agent_kind,

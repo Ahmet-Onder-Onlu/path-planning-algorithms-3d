@@ -180,12 +180,16 @@ def export_path_for_ardupilot(
 
     base = _slug(algo_label)
     mission_file = out_dir / f"{base}_qgc.waypoints"
-    alias_file = out_dir / f"{base}.waypoint"
+    alias_file = None
+    mirror_targets = None
+    if cfg.get("ardupilot_write_alias"):
+        alias_file = out_dir / f"{base}.waypoint"
+        mirror_targets = [alias_file]
     write_qgc_wpl(
         geo_pts,
         mission_file,
         start_yaw_deg=cfg.get("start_yaw_deg"),
-        mirror_paths=[alias_file],
+        mirror_paths=mirror_targets,
     )
 
     json_path = out_dir / f"{base}_path.json"
@@ -203,7 +207,7 @@ def export_path_for_ardupilot(
 
     meta = {
         "mission_path": str(mission_file),
-        "mission_alias_path": str(alias_file),
+        "mission_alias_path": str(alias_file) if alias_file else None,
         "json_path": str(json_path),
         "npy_path": str(npy_path),
         "geo_points": geo_pts,

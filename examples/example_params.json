@@ -52,7 +52,7 @@
   "dynamic_mode": "on",
   "dynamic_sensing_range": 10000.0,
   "dynamic_obstacles": [
-    { "time": 12.0, "data": [7500.0, 6000.0, 0.0, 600.0, 3300.0] }
+   
   ],
   "local_corridor_enable": false,
   "local_corridor_mode": "bubble",
@@ -73,7 +73,7 @@
 
   [
     3000.0,
-    2000.0,
+    1000.0,
     0.0,
     500.0,
     2500.0
@@ -104,5 +104,7 @@
   "ardupilot_origin_alt": 488.0,
   "ardupilot_output_dir": "sim/output",
   "ardupilot_upload": false,
-  "ardupilot_endpoint": "tcp:127.0.0.1:5760"
+  "ardupilot_endpoint": "tcp:127.0.0.1:5760",
+  "ardupilot_write_alias": false,
+  "ardupilot_extra_exports": false
 }
