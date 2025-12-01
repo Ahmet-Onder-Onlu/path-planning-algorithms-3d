@@ -2,7 +2,7 @@
 Graf tipi: PRM-obs-biased
 Parametreler: {
   "num_samples": 2000,
-  "k": 100,
+  "k": 300,
   "r_min": 55.0,
   "speed": 50.0,
   "max_pitch_deg": 12.0,
@@ -23,7 +23,7 @@ Parametreler: {
   "show_plot": false,
   "global_algorithm": "D*Lite",
   "optimization_algorithm": "prm",
-  "curve_smoothing": "off",
+  "curve_smoothing": "b_spline",
   "curve_num_pts": null,
   "b_spline_degree": null,
   "bezier_tension": null,
@@ -42,7 +42,7 @@ Parametreler: {
   "visualization_mode": "simulation",
   "simulation_dt": 0.1,
   "simulation_algorithm": "dstarlite",
-  "simulation_use_smooth": false,
+  "simulation_use_smooth": true,
   "simulation_playback_speed": 8.0,
   "simulation_speed_override": 400.0,
   "simulation_agent": "uav",
@@ -92,9 +92,20 @@ Parametreler: {
     1000,
     500
   ],
-  "dynamic_mode": "off",
+  "dynamic_mode": "on",
   "dynamic_sensing_range": 10000.0,
-  "dynamic_obstacles": [],
+  "dynamic_obstacles": [
+    {
+      "time": 12.0,
+      "data": [
+        7200.0,
+        4400.0,
+        0.0,
+        600.0,
+        3300.0
+      ]
+    }
+  ],
   "local_corridor_enable": false,
   "local_corridor_mode": "bubble",
   "local_corridor_radius": 900.0,
@@ -112,21 +123,32 @@ Parametreler: {
   "latency_predict_horizon": 2.0
 }
 
-Graf olusturma suresi: 1.516s
+Graf olusturma suresi: 4.170s
 >> D*Lite ilk global rota bilgisi <<
-Toplam yol uzunlugu: 12326.23 m
-Hesaplama suresi: 0.071 s
+Toplam yol uzunlugu: 11931.47 m
+Hesaplama suresi: 0.120 s
  Hedef nokta: (9000, 7000, 1000)
 
 Secilen algoritma: D*Lite
 Optimizasyon algoritmasi: prm
-Egri yumusatma: off
+Egri yumusatma: b_spline
 Lokal algoritma: D*Lite
 
 -- D*Lite --
-Arama suresi: 0.071s
-Genisletilen dugum sayisi: 81
-Ham yol uzunlugu: 12326.23 m
+Arama suresi: 0.120s
+Genisletilen dugum sayisi: 41
+Ham yol uzunlugu: 11931.47 m
+Yumusatilmis yol uzunlugu: 12000.22 m
 -- Reddedilen kenarlar --
 
 [ArduPilot:initial] mission_file: sim\output\dstarlite_qgc.waypoints
+
+[Dynamic Replan #1] pos=(3995.0, 2574.4, 320.2) yaw=38.3°
+  Latency[vfg] target=(4694.2, 4221.5, 567.4) cross_track=20.3 m
+  Local(D*Lite)[graph] time=227.1 ms raw_len=7771.99 m
+  Local(D*Lite) smooth_len=8326.52 m
+  Global(D*Lite) time=227.2 ms raw_len=7480.11 m
+  Global(D*Lite) smooth_len=7636.09 m
+
+[ArduPilot:replan#1] mission_file: sim\output\dstarlite_qgc.waypoints
+[Dynamic Replan #1] yeni rota uzunlugu=7636.09 m hesaplama_suresi=5.967 s hedef=(9000, 7000, 1000)

@@ -1,6 +1,6 @@
 {
   "num_samples": 2000,
-  "k": 100,
+  "k": 300,
   "r_min": 55.0,
   "speed": 50.0,
   "max_pitch_deg": 12.0,
@@ -52,7 +52,7 @@
   "dynamic_mode": "on",
   "dynamic_sensing_range": 10000.0,
   "dynamic_obstacles": [
-   
+    { "time": 12.0, "data": [7200.0, 4400.0, 0.0, 600.0, 3300.0] }
   ],
   "local_corridor_enable": false,
   "local_corridor_mode": "bubble",
