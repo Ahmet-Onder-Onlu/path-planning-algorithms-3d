@@ -126,7 +126,9 @@ If Mission Planner remains in “Connecting…” state, verify the SITL `--out`
 - **Why append start/goal to the PRM?** So the direct edges added for start/goal also go through collision checks, even for Octree/Grid graphs.
 - **Waypoint export format?** QGroundControl WPL 110; each line = `seq current frame cmd p1 p2 p3 p4 lat lon alt autocontinue`.
 - **Custom map overlays?** In Mission Planner, use “Inject Custom Map” or load KML overlays to visualise PRM obstacles.
-- **Dynamic replanning?** Set `dynamic_mode` to `"on"`, populate `dynamic_obstacles`, optionally choose `local_algorithm`.
+- **Dynamic replanning?** Set `dynamic_mode` to `"on"`, populate `dynamic_obstacles`, optionally choose `local_algorithm`.
+- **Hybrid/local-only escapes.** Set `"dynamic_escape_mode": "hybrid"` to let the local planner (adaptive DWA, CAPF, etc.) handle the immediate detour and then automatically hand control back to a fresh D*Lite leg that starts from the last local waypoint. Use `"local_only"` if you prefer to skip the global replanning phase entirely.
+- **Batch evaluation.** Use `python local_escape_test.py --algorithms capf,adaptive_dwa --times 0,3,5,7,9,11,13` to measure escape-time statistics outside the simulator. Results land in `output_analysis/local_escape/` (metrics CSV/JSON plus per-scenario paths).
 - **Non-English line endings?** All files are ASCII; logs/messages are in clear English for portability.
 - **License?** (Choose or specify; default: MIT or the original repo’s license – ensure `LICENSE` is present if required.)
 

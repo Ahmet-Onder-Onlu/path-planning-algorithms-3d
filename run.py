@@ -1034,6 +1034,7 @@ def main():
                             local_params['local_subtargets'] = subtargets_override
                         if corridor_payload:
                             local_params['safe_flight_corridor'] = corridor_payload
+                        escape_pref = str(cfg.get("dynamic_escape_mode") or "global").lower()
                         if local_alg:
                             try:
                                 import time as _t
@@ -1128,6 +1129,19 @@ def main():
                             new_samples, new_graph = build_grid(bounds, resolution=gres_t, obstacles=active_obs)
                             new_graph_type = f"Grid-dyn {gres_t}"
 
+                        local_only_mode = escape_pref in ("local", "local_only", "prefer_local", "local-first")
+                        hybrid_mode = escape_pref in ("hybrid", "local_then_global", "local-then-global", "localhybrid", "local_then_dstar")
+                        if local_only_mode and lp_path is not None and len(lp_path) >= 2:
+                            local_used_flag = local_alg
+                            meta = {
+                                "local_algo_used": local_used_flag,
+                                "local_points": lp_path,
+                                "algo_label": f"Global: {cfg.get('global_algorithm')} | Local: {local_used_flag} | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"
+                            }
+                            chosen = lp_smooth if (use_smooth and lp_smooth is not None) else lp_path
+                            label_hint = local_label or local_alg or selected_name or "Path"
+                            return _finalize_result(chosen, lp_path, meta, label_hint=label_hint)
+
                         if local_alg and (lp_path is None or len(lp_path) < 2) and local_needs_graph:
                             try:
                                 import time as _t
@@ -1198,6 +1212,84 @@ def main():
                                 _log_line(f"  Local({local_alg}) smooth_len={lp_smooth_len:.2f} m")
                             except Exception:
                                 pass
+
+                        if hybrid_mode and lp_path is not None and len(lp_path) >= 2:
+                            try:
+                                from path_planner.utils import path_length as _plen
+                                prev_start = plan_start_tuple
+                                prev_goal = plan_goal_tuple
+                                prev_yaw = cur_yaw_deg
+                                plan_start_tuple = tuple(lp_path[-1])
+                                plan_goal_tuple = tuple(cfg["goal"])
+                                if len(lp_path) >= 2:
+                                    a = np.asarray(lp_path[-2], dtype=float)
+                                    b = np.asarray(lp_path[-1], dtype=float)
+                                    cur_yaw_deg = math.degrees(heading_xy(a, b))
+                                new_raw_path, _ = _run_global(selected_name or "A*")
+                                plan_start_tuple = prev_start
+                                plan_goal_tuple = prev_goal
+                                cur_yaw_deg = prev_yaw
+                                if new_raw_path is not None and len(new_raw_path) >= 2:
+                                    combined = list(lp_path[:-1]) + list(new_raw_path)
+                                    lp_path = combined
+                                    lp_raw_len = _plen(lp_path)
+                                    lp_smooth = None
+                                    lp_smooth_len = None
+                                    if use_smooth and (cfg.get("curve_smoothing") or "").strip():
+                                        final_path = lp_path
+                                        curve_alg = (cfg.get("curve_smoothing") or "").lower()
+                                        num_pts = int(cfg.get("curve_num_pts") or 200)
+                                        try:
+                                            if curve_alg in ["b_spline", "bspline", "b-spline"]:
+                                                degree = int(cfg.get("b_spline_degree") or 3)
+                                                final_path = bspline_smooth(
+                                                    np.array(lp_path), degree=degree, num_pts=num_pts,
+                                                    r_min=cfg["r_min"], speed=cfg["speed"],
+                                                    max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                    start_yaw_deg=cur_yaw_deg
+                                                )
+                                            elif curve_alg in ["bezier", "catmullrom", "catmull-rom"]:
+                                                tension = float(cfg.get("bezier_tension") or 0.0)
+                                                final_path = bezier_smooth(
+                                                    np.array(lp_path), num_pts=num_pts, tension=tension,
+                                                    r_min=cfg["r_min"], speed=cfg["speed"],
+                                                    max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                    start_yaw_deg=cur_yaw_deg
+                                                )
+                                            elif curve_alg in ["dubins", "dubins_like", "fillet"]:
+                                                arc_samp = int(cfg.get("dubins_arc_samples") or 10)
+                                                final_path = dubins_smooth(
+                                                    np.array(lp_path), num_pts=num_pts,
+                                                    r_min=cfg["r_min"], speed=cfg["speed"],
+                                                    max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                    start_yaw_deg=cur_yaw_deg, arc_samples_per_90deg=arc_samp
+                                                )
+                                            elif curve_alg in ["euler_spiral", "clothoid", "eulerspiral"]:
+                                                ewin = float(cfg.get("euler_window") or 400.0)
+                                                eco = int(cfg.get("euler_samples_per_corner") or 40)
+                                                final_path = euler_spiral_smooth(
+                                                    np.array(lp_path), num_pts=num_pts,
+                                                    euler_window=ewin, samples_per_corner=eco,
+                                                    r_min=cfg["r_min"], speed=cfg["speed"],
+                                                    max_pitch_deg=cfg["max_pitch_deg"], max_roll_deg=cfg["max_roll_deg"], max_yaw_deg=cfg["max_yaw_deg"],
+                                                    start_yaw_deg=cur_yaw_deg
+                                                )
+                                            lp_smooth = final_path
+                                            lp_smooth_len = _plen(lp_smooth)
+                                            _log_line(f"  Local({local_alg}+{selected_name}) smooth_len={lp_smooth_len:.2f} m")
+                                        except Exception:
+                                            pass
+                                    combined_label = f"{local_alg}+{selected_name}"
+                                    meta = {
+                                        "local_algo_used": combined_label,
+                                        "local_points": lp_path,
+                                        "algo_label": f"Global: {selected_name} | Local: {combined_label} | Smoothing: {(cfg.get('curve_smoothing') or 'off')}"
+                                    }
+                                    chosen = lp_smooth if (use_smooth and lp_smooth is not None) else lp_path
+                                    label_hint = local_label or combined_label or selected_name or "Path"
+                                    return _finalize_result(chosen, lp_path, meta, label_hint=label_hint)
+                            except Exception as exc:
+                                _log_line(f"  Hybrid local->global exception: {exc}")
 
                         # pick algorithm
                         def _run_global(name):

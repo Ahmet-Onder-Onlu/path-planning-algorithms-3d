@@ -1,0 +1,2 @@
+algorithm,time_s,calc_time_s,path_length_m,target_distance_m,success
+capf,0.00,0.0006,500.00,11437.22,True

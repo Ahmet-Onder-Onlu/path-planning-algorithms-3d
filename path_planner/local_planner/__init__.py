@@ -7,6 +7,8 @@ import numpy as np
 
 from .ppf import plan_ppf_path
 from .improved_dwa import plan_improved_dwa_path
+from .adaptive_dwa import plan_adaptive_dwa_path
+from .capf import plan_capf_path
 from .dubins_vfh import plan_dubins_vfh_path
 
 from path_planner.global_paths.astar_kinematic import astar_search
@@ -103,8 +105,12 @@ def plan_local_path(name: str,
     key = (name or "").strip().lower().replace(" ", "").replace("_", "")
     if key in ("apf", "ppf"):
         return plan_ppf_path(start_xyz, goal_xyz, bounds, obstacles, params), None
+    if key in ("capf", "cauchyapf"):
+        return plan_capf_path(start_xyz, goal_xyz, bounds, obstacles, params), None
     if key in ("dwa", "improveddwa", "dwaimproved"):
         return plan_improved_dwa_path(start_xyz, goal_xyz, bounds, obstacles, params), None
+    if key in ("adaptivedwa", "advanceddwa", "dwaadvanced"):
+        return plan_adaptive_dwa_path(start_xyz, goal_xyz, bounds, obstacles, params), None
     if key in ("vfh", "dubinsvfh"):
         return plan_dubins_vfh_path(start_xyz, goal_xyz, bounds, obstacles, params), None
 

@@ -28,7 +28,8 @@
   "dubins_arc_samples": null,
   "euler_window": null,
   "euler_samples_per_corner": null,
-  "local_algorithm": "D*Lite",
+  "local_algorithm": "adaptive_dwa",
+  "dynamic_escape_mode": "hybrid",
   "theta_use_cone": true,
   "theta_cone_deg": 90.0,
   "theta_max_los_dist": 3000.0,
@@ -52,7 +53,7 @@
   "dynamic_mode": "on",
   "dynamic_sensing_range": 10000.0,
   "dynamic_obstacles": [
-    { "time": 12.0, "data": [7200.0, 4400.0, 0.0, 600.0, 3300.0] }
+    { "time": 1.0, "data": [2000.0, 1400.0, 0.0, 600.0, 3300.0] }
   ],
   "local_corridor_enable": false,
   "local_corridor_mode": "bubble",
