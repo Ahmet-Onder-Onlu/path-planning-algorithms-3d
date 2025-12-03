@@ -1,8 +1,17 @@
 """
 Utility functions for path planning.
 
-Provides distance calculations, heading/pitch helpers, angle wrapping, and
-simple kinematic relations that are reused across the project.
+Provides:
+- Distance/angles helpers
+- Kinematic relations (turn radius, roll)
+- Aerodynamic/flight mechanics formulas (stall speed, turn performance)
+
+Notes on formulas (fixed‑wing flight):
+- Stall speed (level flight): V_stall = sqrt(2*W/(rho*S*CL_max))
+- Banked stall speed: V_stall_turn = V_stall / sqrt(cos(phi))
+- Min turn radius (roll‑limited): R_min = V^2 / (g * tan(phi_max))
+- Max turn rate (yaw rate): psi_dot_max = g * tan(phi_max) / V
+- Climb path angle (gamma): from T - D = W * sin(gamma) -> gamma = arcsin((T-D)/W)
 """
 
 import math
@@ -77,6 +86,134 @@ def roll_from_turning_radius(speed, r):
     if r == float("inf"):
         return 0.0
     return math.atan2(speed * speed, g * r)
+
+
+# --- Aerodynamic/flight mechanics helpers ---
+
+def stall_speed(weight_N: float, rho: float, wing_area_m2: float, CL_max: float) -> float:
+    """Return stall speed (m/s) for level flight.
+
+    V_stall = sqrt(2*W / (rho * S * CL_max))
+    """
+    rho = max(float(rho), 1e-6)
+    S = max(float(wing_area_m2), 1e-6)
+    CL = max(float(CL_max), 1e-6)
+    W = max(float(weight_N), 1e-6)
+    return math.sqrt(2.0 * W / (rho * S * CL))
+
+
+def stall_speed_banked(V_stall: float, bank_rad: float) -> float:
+    """Return banked stall speed V_stall_turn = V_stall / sqrt(cos(phi))."""
+    c = max(math.cos(float(bank_rad)), 1e-6)
+    return float(V_stall) / math.sqrt(c)
+
+
+def min_turn_radius_from_roll(speed: float, bank_rad: float) -> float:
+    """Return roll‑limited minimum turn radius.
+
+    R_min = V^2 / (g * tan(phi))
+    """
+    tanp = math.tan(float(bank_rad))
+    if abs(tanp) < 1e-9:
+        return float("inf")
+    return float(speed) * float(speed) / (g * tanp)
+
+
+def max_turn_rate_from_roll(speed: float, bank_rad: float) -> float:
+    """Return max yaw rate (rad/s): psi_dot = g * tan(phi) / V."""
+    V = max(float(speed), 1e-6)
+    return g * math.tan(float(bank_rad)) / V
+
+
+def derive_aircraft_params(params: dict) -> dict:
+    """Derive missing aircraft/aero parameters from JSON or sensible defaults.
+
+    Inputs (optional keys in params):
+      - mass_kg or weight_N
+      - rho (air density, kg/m^3) [default 1.225]
+      - wing_span_m (b), wing_area_m2 (S), aspect_ratio_AR
+      - CL_max (max lift coefficient) [default 1.6]
+    Returns dict with: mass_kg, weight_N, rho, wing_span_m, wing_area_m2, aspect_ratio_AR, CL_max
+    """
+    out = {}
+    g_local = g
+    mass = params.get("mass_kg")
+    weight = params.get("weight_N")
+    if weight is None and mass is not None:
+        try:
+            weight = float(mass) * g_local
+        except Exception:
+            weight = None
+    if mass is None and weight is not None:
+        try:
+            mass = float(weight) / g_local
+        except Exception:
+            mass = None
+    rho = params.get("rho", 1.225)
+    b = params.get("wing_span_m")
+    S = params.get("wing_area_m2")
+    AR = params.get("aspect_ratio_AR")
+    CLmax = params.get("CL_max", 1.6)
+    # If two of (b,S,AR) exist, derive the third via AR = b^2 / S
+    try:
+        if AR is None and b is not None and S is not None:
+            AR = (float(b) * float(b)) / float(S)
+        elif S is None and b is not None and AR is not None:
+            S = (float(b) * float(b)) / float(AR)
+        elif b is None and S is not None and AR is not None:
+            b = math.sqrt(float(S) * float(AR))
+    except Exception:
+        pass
+    # Defaults if missing (typical for ~650–700 kg UAV with 12 m span)
+    if b is None:
+        b = 12.0
+    if S is None:
+        S = 14.0
+    if AR is None:
+        AR = (float(b) * float(b)) / float(S)
+    if mass is None and weight is None:
+        mass = 650.0
+        weight = mass * g_local
+    out.update({
+        "mass_kg": float(mass),
+        "weight_N": float(weight),
+        "rho": float(rho),
+        "wing_span_m": float(b),
+        "wing_area_m2": float(S),
+        "aspect_ratio_AR": float(AR),
+        "CL_max": float(CLmax),
+    })
+    return out
+
+
+def derive_kinematic_limits(params: dict) -> dict:
+    """Compute effective kinematic limits from aircraft + mission params.
+
+    - r_min_roll from roll limit and speed
+    - V_stall (level) and V_stall_turn using max roll
+    - speed_eff >= V_stall_turn (safety margin 5%)
+    Returns dict with r_min_eff, r_min_roll, v_stall, v_stall_turn, speed_eff, turn_rate_max
+    """
+    aero = derive_aircraft_params(params)
+    speed = float(params.get("speed", 50.0))
+    max_roll_deg = float(params.get("max_roll_deg", 30.0))
+    phi = math.radians(max_roll_deg)
+    r_roll = min_turn_radius_from_roll(speed, phi)
+    v_stall = stall_speed(aero["weight_N"], aero["rho"], aero["wing_area_m2"], aero["CL_max"])
+    v_stall_turn = stall_speed_banked(v_stall, phi)
+    speed_eff = max(speed, v_stall_turn * 1.05)
+    r_param = float(params.get("r_min", 0.0))
+    r_eff = max(r_param, r_roll)
+    turn_rate_max = max_turn_rate_from_roll(speed_eff, phi)
+    return {
+        "r_min_eff": float(r_eff),
+        "r_min_roll": float(r_roll),
+        "v_stall": float(v_stall),
+        "v_stall_turn": float(v_stall_turn),
+        "speed_eff": float(speed_eff),
+        "turn_rate_max": float(turn_rate_max),
+        **aero,
+    }
 
 
 # --- Validation helpers ---

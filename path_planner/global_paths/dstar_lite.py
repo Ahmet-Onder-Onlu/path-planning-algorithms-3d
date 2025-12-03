@@ -17,7 +17,15 @@ from typing import Dict, List, Tuple, Optional
 import numpy as np
 
 from path_planner.graphs.prm import segment_in_obstacle
-from path_planner.utils import euclid, pitch_angle, validate_kinematics_along_path
+from path_planner.utils import (
+    euclid,
+    pitch_angle,
+    validate_kinematics_along_path,
+    heading_xy,
+    angle_diff,
+    required_turning_radius_chord,
+    roll_from_turning_radius,
+)
 
 
 class _PriorityQueue:
@@ -158,6 +166,23 @@ def dstar_lite_search(
         pit = abs(math.degrees(pitch_angle(a, b)))
         if pit > max_pitch_deg + 1e-6:
             return float("inf")
+        # Approximate heading/roll constraints w.r.t. local goal direction
+        # (no parent heading in D* Lite state; use u->goal as reference)
+        try:
+            seg_h = heading_xy(a, b)
+            ref_h = heading_xy(a, goal)
+            d_yaw = abs(math.degrees(angle_diff(seg_h, ref_h)))
+            if d_yaw > max_yaw_deg + 1e-6:
+                return float("inf")
+            dist = euclid(a, b)
+            r_req = required_turning_radius_chord(max(dist, 1e-6), math.radians(d_yaw))
+            if r_req < r_min - 1e-6:
+                return float("inf")
+            roll = abs(math.degrees(roll_from_turning_radius(speed, max(r_req, 1e-6))))
+            if roll > max_roll_deg + 1e-6:
+                return float("inf")
+        except Exception:
+            pass
         return euclid(a, b)
 
     # Heuristic to start (because search runs from goal backward)
