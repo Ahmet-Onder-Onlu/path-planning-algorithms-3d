@@ -80,6 +80,13 @@ def _bounds_from_config(cfg, start, goal, obstacles):
     return _bounds_from_scene(start, goal, obstacles, margin=float(cfg.get("map_margin", 500.0)))
 
 
+def _algo_display_name(name: str) -> str:
+    key = (name or "").lower()
+    if key.startswith("theta"):
+        return "Theta*"
+    return "D* Lite"
+
+
 def _load_obstacles_with_hazards(cfg):
     obstacles = list(cfg.get("obstacles") or [])
     hazard_cfg = cfg.get("hazard_fetch") or {}
@@ -122,8 +129,38 @@ def _load_obstacles_with_hazards(cfg):
             print("[hazards] No Mission Planner hazards detected; continuing with static obstacles.")
     return hazards + obstacles
 
-def _plot_png(bounds, obstacles, samples, raw_path, smooth_path, start, goal, out_path: Path):
-    fig = plt.figure(figsize=(10,7)); ax = fig.add_subplot(111, projection="3d")
+def _plot_comparison(bounds, obstacles, samples, start, goal, results, graph_nodes, graph_edges, out_path: Path, sampling_label: str | None = None):
+    if not results:
+        return
+    plt.style.use("seaborn-v0_8-whitegrid")
+    fig = plt.figure(figsize=(11, 8))
+    ax = fig.add_subplot(111, projection="3d")
+    ax.set_facecolor("#f8fbff")
+    for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
+        axis.pane.set_facecolor((0.95, 0.97, 0.99, 0.2))
+        axis.pane.set_edgecolor("#cccccc")
+
+    if samples:
+        pts = np.asarray(samples, float)
+        if pts.ndim == 2 and pts.shape[1] >= 2:
+            if pts.shape[1] < 3:
+                pts = np.column_stack([pts[:, 0], pts[:, 1], np.zeros(len(pts))])
+            ax.scatter(
+                pts[:, 0],
+                pts[:, 1],
+                pts[:, 2],
+                s=22,
+                c="#a0a0a0",
+                alpha=0.28,
+                linewidths=0,
+                depthshade=False,
+                label="\u00d6rnek d\u00fc\u011f\u00fcmleri",
+            )
+
+    def _draw_verticals(xs, ys, zmin, zmax, color):
+        for x, y in zip(xs, ys):
+            ax.plot([x, x], [y, y], [zmin, zmax], color=color, alpha=0.25, linewidth=0.8)
+
     for obs in obstacles or []:
         if is_polygon_obstacle(obs):
             try:
@@ -131,33 +168,142 @@ def _plot_png(bounds, obstacles, samples, raw_path, smooth_path, start, goal, ou
                 zmin, zmax = polygon_z_range(obs)
             except ValueError:
                 continue
+            if len(verts) < 3:
+                continue
             xs = np.append(verts[:, 0], verts[0, 0])
             ys = np.append(verts[:, 1], verts[0, 1])
-            ax.plot(xs, ys, np.full_like(xs, zmin), color="gray", alpha=0.6)
-            ax.plot(xs, ys, np.full_like(xs, zmax), color="gray", alpha=0.6)
+            ax.plot(xs, ys, np.full_like(xs, zmin), color="#b95555", alpha=0.4, linewidth=1.0, label=None)
+            ax.plot(xs, ys, np.full_like(xs, zmax), color="#b95555", alpha=0.2, linewidth=1.0)
+            _draw_verticals(xs[:-1], ys[:-1], zmin, zmax, "#b95555")
             continue
         arr = np.asarray(obs, dtype=float).reshape(-1)
         if arr.size >= 6:
-            xmin,ymin,zmin,xmax,ymax,zmax = arr[:6]
-            xs=[xmin,xmax,xmax,xmin,xmin]; ys=[ymin,ymin,ymax,ymax,ymin]
-            ax.plot(xs,ys,[zmin]*5,color="gray",alpha=0.7); ax.plot(xs,ys,[zmax]*5,color="gray",alpha=0.7)
+            xmin, ymin, zmin, xmax, ymax, zmax = obstacle_bounds(arr[:6])
+            xs = [xmin, xmax, xmax, xmin, xmin]
+            ys = [ymin, ymin, ymax, ymax, ymin]
+            ax.plot(xs, ys, [zmin] * 5, color="#c08b2c", alpha=0.5, linewidth=1.0)
+            ax.plot(xs, ys, [zmax] * 5, color="#c08b2c", alpha=0.2, linewidth=1.0)
+            _draw_verticals(xs[:-1], ys[:-1], zmin, zmax, "#c08b2c")
         elif arr.size >= 5:
-            ox,oy,oz0,r,h = arr[:5]; ts=np.linspace(0,2*np.pi,80)
-            cx=ox+r*np.cos(ts); cy=oy+r*np.sin(ts)
-            ax.plot(cx,cy,np.full_like(cx,oz0),color="#777",alpha=0.5)
-            ax.plot(cx,cy,np.full_like(cx,oz0+h),color="#777",alpha=0.5)
-    if samples:
-        pts=np.asarray(samples,float); ax.scatter(pts[:,0],pts[:,1],pts[:,2],s=5,c="#ccc",alpha=0.3)
-    if raw_path is not None and len(raw_path)>1:
-        rp=np.asarray(raw_path,float); ax.plot(rp[:,0],rp[:,1],rp[:,2],"-",color="orange",lw=1.5,label="Raw")
-    if smooth_path is not None and len(smooth_path)>1:
-        sp=np.asarray(smooth_path,float); ax.plot(sp[:,0],sp[:,1],sp[:,2],"-",color="green",lw=1.2,label="B-spline")
-    ax.scatter([start[0]],[start[1]],[start[2]],c="green",s=60,marker="o",label="Start")
-    ax.scatter([goal[0]],[goal[1]],[goal[2]],c="magenta",s=60,marker="s",label="Goal")
-    ax.set_xlim(bounds[0]); ax.set_ylim(bounds[1]); ax.set_zlim(bounds[2])
-    ax.set_xlabel("X (m)"); ax.set_ylabel("Y (m)"); ax.set_zlabel("Z (m)"); ax.legend(loc="upper left")
+            ox, oy, oz0, radius, height = arr[:5]
+            ts = np.linspace(0, 2 * np.pi, 80)
+            cx = ox + radius * np.cos(ts)
+            cy = oy + radius * np.sin(ts)
+            ax.plot(cx, cy, np.full_like(cx, oz0), color="#5ca0d8", alpha=0.55, linewidth=1.0)
+            ax.plot(cx, cy, np.full_like(cx, oz0 + height), color="#5ca0d8", alpha=0.25, linewidth=1.0)
+            ax.plot([ox, ox], [oy, oy], [oz0, oz0 + height], color="#5ca0d8", alpha=0.5, linewidth=1.0)
+
+    start = np.asarray(start, float).reshape(-1)
+    goal = np.asarray(goal, float).reshape(-1)
+
+    color_map = {"dstarlite": "#c62828", "theta": "#1565c0"}
+
+    for res in results:
+        algo_key = res.get("algo", "")
+        display_name = _algo_display_name(algo_key)
+        raw = res.get("raw_path")
+        smooth = res.get("smooth")
+        if raw is not None and len(raw) > 1:
+            rp = np.asarray(raw, float)
+            ax.plot(
+                rp[:, 0],
+                rp[:, 1],
+                rp[:, 2] if rp.shape[1] >= 3 else np.zeros(len(rp)),
+                color=color_map.get(algo_key, "#555555"),
+                linewidth=2.0,
+                alpha=0.9,
+                label=f"{display_name} Ham Yol",
+            )
+        if smooth is not None and len(smooth) > 1:
+            sp = np.asarray(smooth, float)
+            ax.plot(
+                sp[:, 0],
+                sp[:, 1],
+                sp[:, 2] if sp.shape[1] >= 3 else np.zeros(len(sp)),
+                color="#2ca02c",
+                linewidth=1.8,
+                linestyle="-",
+                alpha=0.95,
+                label=f"{display_name} B-Spline",
+            )
+
+    ax.scatter(
+        [start[0]],
+        [start[1]],
+        [start[2]],
+        s=90,
+        c="#2e7d32",
+        marker="o",
+        edgecolors="white",
+        linewidths=1.0,
+        depthshade=False,
+        label="Ba\u015flang\u0131\u00e7",
+    )
+    ax.scatter(
+        [goal[0]],
+        [goal[1]],
+        [goal[2]],
+        s=110,
+        c="#8e24aa",
+        marker="s",
+        edgecolors="white",
+        linewidths=1.0,
+        depthshade=False,
+        label="Hedef",
+    )
+
+    ax.set_xlim(bounds[0])
+    ax.set_ylim(bounds[1])
+    ax.set_zlim(bounds[2])
+    ax.set_xlabel("Do\u011fu (m)")
+    ax.set_ylabel("Kuzey (m)")
+    ax.set_zlabel("Y\u00fckseklik (m)")
+    ax.view_init(elev=27, azim=-60)
+    ax.grid(color="#d0d0d0", linestyle="--", linewidth=0.6, alpha=0.6)
+
+    if sampling_label:
+        suffix = f" ({sampling_label})"
+    else:
+        suffix = ""
+    title = f"{graph_nodes} d\u00fc\u011f\u00fcml\u00fc grafik{suffix} - toplam kenar: {graph_edges}"
+    ax.set_title(title, fontsize=15, fontweight="bold")
+
+    handles, labels = ax.get_legend_handles_labels()
+    if handles:
+        ax.legend(
+            handles,
+            labels,
+            loc="upper left",
+            bbox_to_anchor=(0.02, 0.98),
+            frameon=True,
+            framealpha=0.95,
+            fontsize=9,
+        )
+
+    table_lines = ["Algoritma | Sure (s) | Kesfedilen (adet) | Yol Dugumu (adet) | Yol (m)"]
+    for res in results:
+        name = _algo_display_name(res.get("algo"))
+        comp = float(res.get("comp_time", 0.0))
+        expanded = int(res.get("expanded_nodes", 0))
+        selected = int(res.get("selected_nodes", 0))
+        path_len = float(res.get("smooth_path_len") or res.get("raw_path_len") or 0.0)
+        table_lines.append(f"{name:<10} | {comp:>7.3f} | {expanded:>15} | {selected:>17} | {path_len:>8.1f}")
+    table_text = "\n".join(table_lines)
+    fig.text(
+        0.02,
+        0.02,
+        table_text,
+        fontsize=9,
+        family="monospace",
+        va="bottom",
+        ha="left",
+        bbox=dict(boxstyle="round,pad=0.4", facecolor="white", alpha=0.85, edgecolor="#bbbbbb"),
+    )
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.tight_layout(); fig.savefig(out_path,dpi=150); plt.close(fig)
+    fig.tight_layout(rect=[0, 0.05, 1, 1])
+    fig.savefig(out_path, dpi=220)
+    plt.close(fig)
 
 def _run_single(algo: str, graph, samples, start, goal, obstacles, kinematic, out_dir: Path, bounds, start_yaw_deg, waypoint_axis_spacing=None):
     algo = algo.strip().lower()
@@ -165,6 +311,45 @@ def _run_single(algo: str, graph, samples, start, goal, obstacles, kinematic, ou
     max_pitch_deg = kinematic["max_pitch_deg"]; max_roll_deg = kinematic["max_roll_deg"]; max_yaw_deg = kinematic["max_yaw_deg"]
     t0 = time.perf_counter()
     path = None; stats = {}
+
+    def _finalize(path_points, stats_dict, *, relaxed=False, comp_override=None):
+        stats_local = stats_dict or {}
+        path_arr = np.asarray(path_points, float)
+        smooth_path = bspline_smooth(
+            path_arr,
+            degree=3,
+            num_pts=400,
+            r_min=r_min,
+            speed=speed,
+            max_pitch_deg=max_pitch_deg,
+            max_roll_deg=max_roll_deg,
+            max_yaw_deg=max_yaw_deg,
+            start_yaw_deg=start_yaw_deg,
+        )
+        final_path = smooth_path
+        if waypoint_axis_spacing is not None and smooth_path is not None:
+            final_path = _resample_by_axis_spacing(np.asarray(smooth_path, float), waypoint_axis_spacing)
+
+        final_np = np.asarray(final_path, float)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        np.save(out_dir / f"{algo_label}_path.npy", final_np)
+        (out_dir / f"{algo_label}_path.json").write_text(
+            json.dumps({"algorithm": algo_label, "points_enu": final_np.tolist()}, indent=2),
+            encoding="utf-8",
+        )
+        comp_time = float(stats_local.get("time", comp_override if comp_override is not None else time.perf_counter() - t0))
+        return {
+            "algo": algo_label,
+            "comp_time": comp_time,
+            "raw_path_len": float(path_length(path_arr)),
+            "smooth_path_len": float(path_length(final_np)),
+            "selected_nodes": int(len(path_arr)),
+            "expanded_nodes": int(stats_local.get("expanded", 0)),
+            "raw_path": path_arr,
+            "smooth": final_np,
+            "relaxed": relaxed,
+        }
+
     if algo.startswith("dstar") or algo == "d*lite" or algo == "dstar_lite":
         algo_label = "dstarlite"
         try:
@@ -202,65 +387,48 @@ def _run_single(algo: str, graph, samples, start, goal, obstacles, kinematic, ou
                 )
                 t_relax1 = time.perf_counter()
                 if path2 and len(path2) >= 2:
-                    comp_time = float(stats2.get("time", t_relax1 - t_relax0))
-                    path_arr = np.asarray(path2, float)
-                    smooth = bspline_smooth(path_arr,
-                                            degree=3,
-                                            num_pts=400,
-                                            r_min=r_min, speed=speed,
-                                            max_pitch_deg=max_pitch_deg, max_roll_deg=max_roll_deg, max_yaw_deg=max_yaw_deg,
-                                            start_yaw_deg=start_yaw_deg)
-                    png_path = out_dir / f"{algo_label}_path.png"
-                    _plot_png(bounds, obstacles, samples, path_arr, smooth, start, goal, png_path)
-                    np.save(out_dir / f"{algo_label}_path.npy", np.asarray(smooth, float))
-                    (out_dir / f"{algo_label}_path.json").write_text(
-                        json.dumps({"algorithm": algo_label, "points_enu": np.asarray(smooth, float).tolist()}, indent=2), encoding="utf-8")
-                    return {
-                        "algo": algo_label,
-                        "comp_time": comp_time,
-                        "raw_path_len": float(path_length(path_arr)),
-                        "smooth_path_len": float(path_length(np.asarray(smooth, float))),
-                        "selected_nodes": int(len(path_arr)),
-                        "png": str(png_path),
-                        "smooth": smooth,
-                        "relaxed": True,
-                    }
+                    return _finalize(path2, stats2, relaxed=True, comp_override=float(stats2.get("time", t_relax1 - t_relax0)))
+            except Exception:
+                pass
+        elif algo_label == "theta":
+            try:
+                t_relax0 = time.perf_counter()
+                path2, stats2 = theta_star_search(
+                    graph,
+                    samples,
+                    start,
+                    goal,
+                    r_min=0.0,
+                    speed=speed,
+                    max_pitch_deg=89.0,
+                    max_roll_deg=89.0,
+                    max_yaw_deg=180.0,
+                    obstacles=obstacles,
+                    start_yaw_deg=start_yaw_deg,
+                    use_cone=False,
+                    cone_deg=120.0,
+                    max_los_dist=None,
+                )
+                t_relax1 = time.perf_counter()
+                if path2 and len(path2) >= 2:
+                    return _finalize(path2, stats2, relaxed=True, comp_override=float(stats2.get("time", t_relax1 - t_relax0)))
             except Exception:
                 pass
         comp_time = float(stats.get("time", t1 - t0))
-        return {"algo": algo_label, "comp_time": comp_time, "raw_path_len": 0.0, "smooth_path_len": 0.0, "selected_nodes": 0, "failed": f"{algo_label}: no path"}
+        return {
+            "algo": algo_label,
+            "comp_time": comp_time,
+            "raw_path_len": 0.0,
+            "smooth_path_len": 0.0,
+            "selected_nodes": 0,
+            "expanded_nodes": int(stats.get("expanded", 0)),
+            "raw_path": None,
+            "smooth": None,
+            "failed": f"{algo_label}: no path",
+        }
     comp_time = float(stats.get("time", t1 - t0))
 
-    path_arr = np.asarray(path, float)
-    smooth = bspline_smooth(path_arr,
-                            degree=3,
-                            num_pts=400,
-                            r_min=r_min, speed=speed,
-                            max_pitch_deg=max_pitch_deg, max_roll_deg=max_roll_deg, max_yaw_deg=max_yaw_deg,
-                            start_yaw_deg=start_yaw_deg)
-    # Optional resample by axis spacing for output waypoints
-    final_path = smooth
-    if waypoint_axis_spacing is not None:
-        final_path = _resample_by_axis_spacing(np.asarray(smooth, float), waypoint_axis_spacing)
-
-    # Outputs
-    png_path = out_dir / f"{algo_label}_path.png"
-    _plot_png(bounds, obstacles, samples, path_arr, final_path, start, goal, png_path)
-    np.save(out_dir / f"{algo_label}_path.npy", np.asarray(final_path, float))
-    (out_dir / f"{algo_label}_path.json").write_text(
-        json.dumps({
-            "algorithm": algo_label,
-            "points_enu": np.asarray(final_path, float).tolist(),
-        }, indent=2), encoding="utf-8")
-    return {
-        "algo": algo_label,
-        "comp_time": comp_time,
-        "raw_path_len": float(path_length(path_arr)),
-        "smooth_path_len": float(path_length(np.asarray(final_path, float))),
-        "selected_nodes": int(len(path_arr)),
-        "png": str(png_path),
-        "smooth": final_path,
-    }
+    return _finalize(path, stats, relaxed=False, comp_override=comp_time)
 
 
 def main():
@@ -311,23 +479,29 @@ def main():
                           {"r_min": r_min_eff, "speed": speed_eff, "max_pitch_deg": max_pitch_deg, "max_roll_deg": max_roll_deg, "max_yaw_deg": max_yaw_deg},
                           out_dir, bounds, start_yaw_deg, waypoint_axis_spacing=waypoint_axis_spacing)
         failed = bool(res.get("failed")) or (res.get("selected_nodes", 0) == 0) or (res.get("smooth") is None)
-        if not failed:
-            # Waypoints from smoothed path
-            geo_pts = path_to_geo_points(res["smooth"], float(origin_lat), float(origin_lon), float(origin_alt))
-            mission_path = out_dir / f"{res['algo']}_qgc.waypoints"
-            write_qgc_wpl(geo_pts, mission_path, start_yaw_deg=start_yaw_deg)
-            print(f"Waypoints -> {mission_path}"); print(f"PNG -> {res['png']}")
-        else:
-            print(f"{res.get('algo','algo')} failed or no path: {res.get('failed','no path')}")
         rows.append(res)
+        if failed:
+            print(f"{_algo_display_name(res.get('algo'))} basarisiz: {res.get('failed', 'yol bulunamadi')}")
+            continue
+        geo_pts = path_to_geo_points(res["smooth"], float(origin_lat), float(origin_lon), float(origin_alt))
+        mission_path = out_dir / f"{res['algo']}_qgc.waypoints"
+        write_qgc_wpl(geo_pts, mission_path, start_yaw_deg=start_yaw_deg)
+        print(f"{_algo_display_name(res['algo'])} waypoint cikti -> {mission_path}")
+
+    success_rows = [r for r in rows if not r.get("failed") and r.get("smooth") is not None]
+    comparison_png = out_dir / "global_karsilastirma.png"
+    if success_rows:
+        sample_label = sampling_mode.capitalize() if sampling_mode else None
+        _plot_comparison(bounds, obstacles, samples, start, goal, success_rows, graph_nodes, graph_edges, comparison_png, sampling_label=sample_label)
+        print(f"Karsilastirma PNG -> {comparison_png}")
 
     # Write summary log table
     def fmt(f):
         return f"{f:.3f}"
     total_nodes = graph_nodes
     lines = []
-    lines.append("Graph Summary:")
-    lines.append(f"  bounds = X[{bounds[0][0]:.1f},{bounds[0][1]:.1f}], Y[{bounds[1][0]:.1f},{bounds[1][1]:.1f}], Z[{bounds[2][0]:.1f},{bounds[2][1]:.1f}]")
+    lines.append("Graf Ozeti:")
+    lines.append(f"  X[{bounds[0][0]:.1f},{bounds[0][1]:.1f}]  Y[{bounds[1][0]:.1f},{bounds[1][1]:.1f}]  Z[{bounds[2][0]:.1f},{bounds[2][1]:.1f}]")
     axsp = cfg.get("axis_spacing")
     if isinstance(axsp, (list, tuple)) and len(axsp) == 3:
         try:
@@ -338,27 +512,32 @@ def main():
             nx = int(np.ceil(Lx / max(dx, 1e-6)))
             ny = int(np.ceil(Ly / max(dy, 1e-6)))
             nz = int(np.ceil(Lz / max(dz, 1e-6)))
-            lines.append(f"  axis_spacing = [{dx:.1f}, {dy:.1f}, {dz:.1f}] -> approx grid {nx} x {ny} x {nz} = {nx*ny*nz}")
+            lines.append(f"  eksen araligi = [{dx:.1f}, {dy:.1f}, {dz:.1f}] -> yaklasik izgara {nx} x {ny} x {nz} = {nx*ny*nz}")
         except Exception:
             pass
-    lines.append(f"  nodes = {graph_nodes}, edges (directed) = {graph_edges}")
+    lines.append(f"  dugum sayisi = {graph_nodes}, yonlu kenar sayisi = {graph_edges}")
     # Derived kinematics summary
-    lines.append(f"  r_min_eff = {kin['r_min_eff']:.2f} m (roll-limit {kin['r_min_roll']:.2f} m)")
-    lines.append(f"  V_stall = {kin['v_stall']:.2f} m/s, V_stall_turn(phi_max) = {kin['v_stall_turn']:.2f} m/s, speed_used = {speed_eff:.2f} m/s")
-    lines.append(f"  turn_rate_max = {kin['turn_rate_max']:.4f} rad/s")
-    lines.append(f"  sampling_time = {fmt(sampling_time)} s, build_time = {fmt(build_time)} s, total = {fmt(graph_time)} s")
+    lines.append(f"  etkili r_min = {kin['r_min_eff']:.2f} m (roll limiti {kin['r_min_roll']:.2f} m)")
+    lines.append(f"  V_stall = {kin['v_stall']:.2f} m/s, phi_max icin V_stall = {kin['v_stall_turn']:.2f} m/s, kullanilan hiz = {speed_eff:.2f} m/s")
+    lines.append(f"  maksimum donus orani = {kin['turn_rate_max']:.4f} rad/s")
+    lines.append(f"  ornekleme zamani = {fmt(sampling_time)} s, graf kurulumu = {fmt(build_time)} s, toplam = {fmt(graph_time)} s")
     lines.append("")
-    lines.append("Results:")
-    header = f"{'Algo':8} | {'CompTime[s]':12} | {'PathLen[m]':12} | {'Selected/Total':16} | {'Percent':8}"
+    lines.append("Sonuclar (hesaplama suresi, toplam dugum ve kesfedilen dugum):")
+    header = f"{'Algoritma':12} | {'Sure (s)':>10} | {'Toplam Dugum (adet)':>20} | {'Kesfedilen (adet)':>19} | {'Yol Dugumu (adet)':>18} | {'Yol Uz. (m)':>11}"
     lines.append(header)
     lines.append("-" * len(header))
     for r in rows:
-        percent = 100.0 * (r["selected_nodes"] / max(1, total_nodes))
-        row = f"{r['algo']:8} | {fmt(r['comp_time']):12} | {fmt(r['smooth_path_len']):12} | {r['selected_nodes']:>4}/{total_nodes:<11} | {fmt(percent):>7}%"
+        display = _algo_display_name(r.get("algo"))
+        path_len = float(r.get("smooth_path_len") or r.get("raw_path_len") or 0.0)
+        row = (
+            f"{display:<12} | {fmt(r['comp_time']):>10} | "
+            f"{total_nodes:>20} | {int(r.get('expanded_nodes', 0)):>19} | "
+            f"{int(r.get('selected_nodes', 0)):>18} | {path_len:>11.1f}"
+        )
         if r.get("failed"):
-            row += "  (FAILED)"
+            row += "  (BASARISIZ)"
         if r.get("relaxed"):
-            row += "  (RELAXED)"
+            row += "  (RAHATLATILDI)"
         lines.append(row)
     Path("log.txt").write_text("\n".join(lines), encoding="utf-8")
 

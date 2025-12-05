@@ -1,5 +1,5 @@
 {
-  "global_algorithm": "dstar",
+  "global_algorithm": "both",
   "num_samples": 2000,
   "k": 60,
   "r_min": 55.0,

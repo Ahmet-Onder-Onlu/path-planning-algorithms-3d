@@ -1,12 +1,13 @@
-Graph Summary:
-  bounds = X[0.0,10000.0], Y[0.0,10000.0], Z[0.0,5000.0]
-  nodes = 2000, edges (directed) = 115658
-  r_min_eff = 441.40 m (roll-limit 441.40 m)
-  V_stall = 21.56 m/s, V_stall_turn(phi_max) = 23.17 m/s, speed_used = 50.00 m/s
-  turn_rate_max = 0.1133 rad/s
-  sampling_time = 0.057 s, build_time = 3.011 s, total = 3.068 s
+Graf Ozeti:
+  X[0.0,10000.0]  Y[0.0,10000.0]  Z[0.0,5000.0]
+  dugum sayisi = 2000, yonlu kenar sayisi = 116109
+  etkili r_min = 441.40 m (roll limiti 441.40 m)
+  V_stall = 21.56 m/s, phi_max icin V_stall = 23.17 m/s, kullanilan hiz = 50.00 m/s
+  maksimum donus orani = 0.1133 rad/s
+  ornekleme zamani = 0.053 s, graf kurulumu = 3.344 s, toplam = 3.397 s
 
-Results:
-Algo     | CompTime[s]  | PathLen[m]   | Selected/Total   | Percent 
---------------------------------------------------------------------
-dstarlite | 1.136        | 12359.932    |   15/2000        |   0.750%  (RELAXED)
+Sonuclar (hesaplama suresi, toplam dugum ve kesfedilen dugum):
+Algoritma    |   Sure (s) |  Toplam Dugum (adet) |   Kesfedilen (adet) |  Yol Dugumu (adet) | Yol Uz. (m)
+---------------------------------------------------------------------------------------------------------
+D* Lite      |      0.781 |                 2000 |                 375 |                 15 |     17361.6
+Theta*       |      2.868 |                 2000 |                1027 |                  8 |     11965.6  (RAHATLATILDI)

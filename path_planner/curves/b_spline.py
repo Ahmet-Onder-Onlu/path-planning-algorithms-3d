@@ -3,6 +3,7 @@ B-spline curve smoothing for 3D paths (moved from smoothing.py)
 """
 import numpy as np
 import math
+import warnings
 from typing import Optional
 
 from path_planner.utils import (
@@ -82,12 +83,17 @@ def bspline_smooth(path_xyz: np.ndarray,
         from scipy.interpolate import splprep, splev
         pts = np.asarray(path_xyz).T
 
+        def _splprep_safe(arr, s_val, k_val):
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                return splprep(arr, s=s_val, k=k_val)
+
         k = max(1, min(degree, N - 1))
         s_factor = max(0.1, N * 0.1)
 
         sm = None
         for _ in range(6):
-            tck, u = splprep(pts, s=s_factor, k=k)
+            tck, u = _splprep_safe(pts, s_factor, k)
             u_new = np.linspace(0, 1, num_pts)
             out = splev(u_new, tck)
             sm = np.vstack(out).T
@@ -97,7 +103,7 @@ def bspline_smooth(path_xyz: np.ndarray,
             s_factor *= 2.0
 
         k = max(1, k - 1)
-        tck, u = splprep(pts, s=s_factor, k=k)
+        tck, u = _splprep_safe(pts, s_factor, k)
         u_new = np.linspace(0, 1, num_pts)
         out = splev(u_new, tck)
         sm = np.vstack(out).T
