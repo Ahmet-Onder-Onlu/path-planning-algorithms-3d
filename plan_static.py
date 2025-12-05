@@ -129,7 +129,7 @@ def _load_obstacles_with_hazards(cfg):
             print("[hazards] No Mission Planner hazards detected; continuing with static obstacles.")
     return hazards + obstacles
 
-def _plot_comparison(bounds, obstacles, samples, start, goal, results, graph_nodes, graph_edges, out_path: Path, sampling_label: str | None = None):
+def _plot_comparison(bounds, obstacles, samples, start, goal, results, graph_nodes, graph_edges, out_path: Path):
     if not results:
         return
     plt.style.use("seaborn-v0_8-whitegrid")
@@ -149,17 +149,17 @@ def _plot_comparison(bounds, obstacles, samples, start, goal, results, graph_nod
                 pts[:, 0],
                 pts[:, 1],
                 pts[:, 2],
-                s=22,
-                c="#a0a0a0",
-                alpha=0.28,
+                s=18,
+                c="#9b9b9b",
+                alpha=0.32,
                 linewidths=0,
                 depthshade=False,
-                label="\u00d6rnek d\u00fc\u011f\u00fcmleri",
+                label="PRM dugumleri",
             )
 
-    def _draw_verticals(xs, ys, zmin, zmax, color):
+    def _draw_verticals(xs, ys, zmin, zmax, color, lw=1.0):
         for x, y in zip(xs, ys):
-            ax.plot([x, x], [y, y], [zmin, zmax], color=color, alpha=0.25, linewidth=0.8)
+            ax.plot([x, x], [y, y], [zmin, zmax], color=color, alpha=0.35, linewidth=lw)
 
     for obs in obstacles or []:
         if is_polygon_obstacle(obs):
@@ -172,31 +172,36 @@ def _plot_comparison(bounds, obstacles, samples, start, goal, results, graph_nod
                 continue
             xs = np.append(verts[:, 0], verts[0, 0])
             ys = np.append(verts[:, 1], verts[0, 1])
-            ax.plot(xs, ys, np.full_like(xs, zmin), color="#b95555", alpha=0.4, linewidth=1.0, label=None)
-            ax.plot(xs, ys, np.full_like(xs, zmax), color="#b95555", alpha=0.2, linewidth=1.0)
-            _draw_verticals(xs[:-1], ys[:-1], zmin, zmax, "#b95555")
+            ax.plot(xs, ys, np.full_like(xs, zmin), color="#b95555", alpha=0.65, linewidth=1.6, label=None)
+            ax.plot(xs, ys, np.full_like(xs, zmax), color="#b95555", alpha=0.4, linewidth=1.6)
+            _draw_verticals(xs[:-1], ys[:-1], zmin, zmax, "#b95555", lw=1.6)
             continue
         arr = np.asarray(obs, dtype=float).reshape(-1)
         if arr.size >= 6:
             xmin, ymin, zmin, xmax, ymax, zmax = obstacle_bounds(arr[:6])
             xs = [xmin, xmax, xmax, xmin, xmin]
             ys = [ymin, ymin, ymax, ymax, ymin]
-            ax.plot(xs, ys, [zmin] * 5, color="#c08b2c", alpha=0.5, linewidth=1.0)
-            ax.plot(xs, ys, [zmax] * 5, color="#c08b2c", alpha=0.2, linewidth=1.0)
-            _draw_verticals(xs[:-1], ys[:-1], zmin, zmax, "#c08b2c")
+            ax.plot(xs, ys, [zmin] * 5, color="#c08b2c", alpha=0.6, linewidth=1.5)
+            ax.plot(xs, ys, [zmax] * 5, color="#c08b2c", alpha=0.35, linewidth=1.5)
+            _draw_verticals(xs[:-1], ys[:-1], zmin, zmax, "#c08b2c", lw=1.5)
         elif arr.size >= 5:
             ox, oy, oz0, radius, height = arr[:5]
             ts = np.linspace(0, 2 * np.pi, 80)
             cx = ox + radius * np.cos(ts)
             cy = oy + radius * np.sin(ts)
-            ax.plot(cx, cy, np.full_like(cx, oz0), color="#5ca0d8", alpha=0.55, linewidth=1.0)
-            ax.plot(cx, cy, np.full_like(cx, oz0 + height), color="#5ca0d8", alpha=0.25, linewidth=1.0)
-            ax.plot([ox, ox], [oy, oy], [oz0, oz0 + height], color="#5ca0d8", alpha=0.5, linewidth=1.0)
+            ax.plot(cx, cy, np.full_like(cx, oz0), color="#5ca0d8", alpha=0.7, linewidth=1.5)
+            ax.plot(cx, cy, np.full_like(cx, oz0 + height), color="#5ca0d8", alpha=0.4, linewidth=1.5)
+            for ang in (0.0, 0.5 * np.pi, np.pi, 1.5 * np.pi):
+                ex = ox + radius * np.cos(ang)
+                ey = oy + radius * np.sin(ang)
+                ax.plot([ex, ex], [ey, ey], [oz0, oz0 + height], color="#5ca0d8", alpha=0.6, linewidth=1.5)
 
     start = np.asarray(start, float).reshape(-1)
     goal = np.asarray(goal, float).reshape(-1)
 
-    color_map = {"dstarlite": "#c62828", "theta": "#1565c0"}
+    color_raw = {"dstarlite": "#c62828", "theta": "#1565c0"}
+    color_bs = {"dstarlite": "#2ca02c", "theta": "#00897b"}
+    bs_styles = {"dstarlite": "-", "theta": (0, (5, 2))}
 
     for res in results:
         algo_key = res.get("algo", "")
@@ -209,9 +214,9 @@ def _plot_comparison(bounds, obstacles, samples, start, goal, results, graph_nod
                 rp[:, 0],
                 rp[:, 1],
                 rp[:, 2] if rp.shape[1] >= 3 else np.zeros(len(rp)),
-                color=color_map.get(algo_key, "#555555"),
-                linewidth=2.0,
-                alpha=0.9,
+                color=color_raw.get(algo_key, "#555555"),
+                linewidth=2.2,
+                alpha=0.95,
                 label=f"{display_name} Ham Yol",
             )
         if smooth is not None and len(smooth) > 1:
@@ -220,9 +225,9 @@ def _plot_comparison(bounds, obstacles, samples, start, goal, results, graph_nod
                 sp[:, 0],
                 sp[:, 1],
                 sp[:, 2] if sp.shape[1] >= 3 else np.zeros(len(sp)),
-                color="#2ca02c",
-                linewidth=1.8,
-                linestyle="-",
+                color=color_bs.get(algo_key, "#2ca02c"),
+                linewidth=2.8,
+                linestyle=bs_styles.get(algo_key, "-"),
                 alpha=0.95,
                 label=f"{display_name} B-Spline",
             )
@@ -261,11 +266,7 @@ def _plot_comparison(bounds, obstacles, samples, start, goal, results, graph_nod
     ax.view_init(elev=27, azim=-60)
     ax.grid(color="#d0d0d0", linestyle="--", linewidth=0.6, alpha=0.6)
 
-    if sampling_label:
-        suffix = f" ({sampling_label})"
-    else:
-        suffix = ""
-    title = f"{graph_nodes} d\u00fc\u011f\u00fcml\u00fc grafik{suffix} - toplam kenar: {graph_edges}"
+    title = f"{graph_nodes} dugumlu PRM grafi - Toplam kenar: {graph_edges}"
     ax.set_title(title, fontsize=15, fontweight="bold")
 
     handles, labels = ax.get_legend_handles_labels()
@@ -280,24 +281,27 @@ def _plot_comparison(bounds, obstacles, samples, start, goal, results, graph_nod
             fontsize=9,
         )
 
-    table_lines = ["Algoritma | Sure (s) | Kesfedilen (adet) | Yol Dugumu (adet) | Yol (m)"]
+    col1, col2, col3, col4, col5 = 12, 9, 13, 13, 9
+    header = f"{'Algoritma':<{col1}} | {'Sure (s)':>{col2}} | {'Kesfedilen':>{col3}} | {'Yol Dugumu':>{col4}} | {'Yol (m)':>{col5}}"
+    table_lines = [header]
     for res in results:
         name = _algo_display_name(res.get("algo"))
         comp = float(res.get("comp_time", 0.0))
         expanded = int(res.get("expanded_nodes", 0))
         selected = int(res.get("selected_nodes", 0))
         path_len = float(res.get("smooth_path_len") or res.get("raw_path_len") or 0.0)
-        table_lines.append(f"{name:<10} | {comp:>7.3f} | {expanded:>15} | {selected:>17} | {path_len:>8.1f}")
+        row = f"{name:<{col1}} | {comp:>{col2}.3f} | {expanded:>{col3}} | {selected:>{col4}} | {path_len:>{col5}.1f}"
+        table_lines.append(row)
     table_text = "\n".join(table_lines)
     fig.text(
-        0.02,
-        0.02,
+        0.015,
+        0.015,
         table_text,
         fontsize=9,
         family="monospace",
         va="bottom",
         ha="left",
-        bbox=dict(boxstyle="round,pad=0.4", facecolor="white", alpha=0.85, edgecolor="#bbbbbb"),
+        bbox=dict(boxstyle="round,pad=0.35", facecolor="white", alpha=0.9, edgecolor="#bbbbbb"),
     )
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -491,8 +495,7 @@ def main():
     success_rows = [r for r in rows if not r.get("failed") and r.get("smooth") is not None]
     comparison_png = out_dir / "global_karsilastirma.png"
     if success_rows:
-        sample_label = sampling_mode.capitalize() if sampling_mode else None
-        _plot_comparison(bounds, obstacles, samples, start, goal, success_rows, graph_nodes, graph_edges, comparison_png, sampling_label=sample_label)
+        _plot_comparison(bounds, obstacles, samples, start, goal, success_rows, graph_nodes, graph_edges, comparison_png)
         print(f"Karsilastirma PNG -> {comparison_png}")
 
     # Write summary log table

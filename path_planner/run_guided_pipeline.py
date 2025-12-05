@@ -46,24 +46,38 @@ def _plot_execution(global_path: List[np.ndarray], executed: List[np.ndarray],
     g = np.asarray(global_path, dtype=float)
     ax.plot(g[:, 0], g[:, 1], g[:, 2], "--", color="#888888", label="Global Path")
     exe = np.asarray(executed, dtype=float)
-    ax.plot(exe[:, 0], exe[:, 1], exe[:, 2], "-", color="#0066cc", linewidth=1.8, label="Executed")
 
-    # Highlight local avoidance segments
-    if states:
-        current = []
-        for idx in range(len(exe)):
-            if states[idx].lower() == "local_avoidance":
-                current.append(exe[idx])
+    color_map = {
+        "normal": ("#1565c0", "Global Takip"),
+        "local_avoidance": ("#e53935", "Lokal Kaçış"),
+        "recovery": ("#2e7d32", "L1 Dönüş"),
+    }
+
+    def _plot_state_segments(state_key: str, color: str, label: str) -> None:
+        label_drawn = label in ax.get_legend_handles_labels()[1]
+        segment: List[np.ndarray] = []
+        for idx, point in enumerate(exe):
+            if state_key == states_norm[idx]:
+                segment.append(point)
             else:
-                if len(current) >= 2:
-                    seg = np.asarray(current)
-                    ax.plot(seg[:, 0], seg[:, 1], seg[:, 2], color="#ff5500", linewidth=2.2,
-                            label="Local Avoidance" if "Local Avoidance" not in ax.get_legend_handles_labels()[1] else "")
-                current = []
-        if len(current) >= 2:
-            seg = np.asarray(current)
-            ax.plot(seg[:, 0], seg[:, 1], seg[:, 2], color="#ff5500", linewidth=2.2,
-                    label="Local Avoidance" if "Local Avoidance" not in ax.get_legend_handles_labels()[1] else "")
+                if len(segment) >= 2:
+                    seg = np.asarray(segment)
+                    ax.plot(seg[:, 0], seg[:, 1], seg[:, 2], color=color, linewidth=2.4,
+                            label=label if not label_drawn else "")
+                    label_drawn = True
+                segment = []
+        if len(segment) >= 2:
+            seg = np.asarray(segment)
+            ax.plot(seg[:, 0], seg[:, 1], seg[:, 2], color=color, linewidth=2.4,
+                    label=label if not label_drawn else "")
+
+    if states and len(states) == len(exe):
+        states_norm = [str(s or "").lower() for s in states]
+        states_norm = [s if s in color_map else "normal" for s in states_norm]
+        for key, (clr, lbl) in color_map.items():
+            _plot_state_segments(key, clr, lbl)
+    else:
+        ax.plot(exe[:, 0], exe[:, 1], exe[:, 2], "-", color="#0066cc", linewidth=1.8, label="Executed")
 
     # Plot hazard polygons (top faces)
     for hz in hazards:
@@ -116,6 +130,8 @@ def main() -> None:
     parser.add_argument("--path-out", default="sim/output/guided_path.json")
     parser.add_argument("--waypoint-out", default="sim/output/guided_path_qgc.waypoints")
     parser.add_argument("--png-out", default="sim/output/guided_execution.png")
+    parser.add_argument("--local-algorithm", choices=["apf", "dwa"], default=None,
+                        help="Override local avoidance algorithm (apf or dwa)")
     parser.add_argument("--timeout", type=float, default=1.0, help="Telemetry wait timeout [s]")
     args = parser.parse_args()
 
@@ -127,9 +143,14 @@ def main() -> None:
 
     hazards = _load_json_list(args.hazard_json)
 
+    overrides: Dict[str, Any] = {}
+    if args.local_algorithm:
+        overrides.setdefault("local_avoidance", {})["algorithm"] = args.local_algorithm.lower()
+
     pipeline = IntegratedUAVNavigationPipeline(
         global_path=global_path,
         config_file=args.config,
+        config_overrides=overrides or None,
     )
 
     bridge = MavlinkBridge(
@@ -208,4 +229,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

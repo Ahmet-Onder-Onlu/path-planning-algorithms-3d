@@ -10,6 +10,7 @@ For fixed-wing UAVs in dynamic obstacle environments.
 """
 
 from typing import List, Optional, Dict, Any, Tuple
+import copy
 import numpy as np
 import json
 import argparse
@@ -45,6 +46,7 @@ class IntegratedUAVNavigationPipeline:
         self,
         global_path: List[np.ndarray],
         config_file: Optional[str] = None,
+        config_overrides: Optional[Dict[str, Any]] = None,
     ):
         """
         Initialize integrated navigation pipeline.
@@ -57,7 +59,10 @@ class IntegratedUAVNavigationPipeline:
         self.current_waypoint_idx = 0
         
         # Load configuration
-        self.config = self._load_config(config_file)
+        base_cfg = self._load_config(config_file)
+        if config_overrides:
+            base_cfg = self._merge_configs(base_cfg, config_overrides)
+        self.config = base_cfg
         
         # Initialize planners
         self._initialize_planners()
@@ -104,6 +109,21 @@ class IntegratedUAVNavigationPipeline:
         except Exception as e:
             print(f"Warning: Could not load config file {config_file}: {e}")
             return {}
+
+    @staticmethod
+    def _merge_configs(base: Dict[str, Any], overrides: Dict[str, Any]) -> Dict[str, Any]:
+        """Deep-merge overrides into base configuration without mutating the original."""
+        def _merge(dst: Dict[str, Any], src: Dict[str, Any]) -> Dict[str, Any]:
+            for key, value in src.items():
+                if isinstance(value, dict) and isinstance(dst.get(key), dict):
+                    dst[key] = _merge(copy.deepcopy(dst[key]), value)
+                else:
+                    dst[key] = copy.deepcopy(value)
+            return dst
+
+        if not base:
+            base = {}
+        return _merge(copy.deepcopy(base), overrides or {})
     
     def _initialize_planners(self) -> None:
         """Initialize all planners."""
