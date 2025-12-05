@@ -19,6 +19,11 @@ from path_planner.utils import (
     required_turning_radius_chord, roll_from_turning_radius
 )
 from path_planner.graphs.prm import segment_in_obstacle
+from path_planner.no_fly_zones.geometry import (
+    is_polygon_obstacle,
+    polygon_vertices,
+    polygon_z_range,
+)
 
 
 def _sanitize_matplotlib_callbacks(fig):
@@ -51,9 +56,12 @@ def _sanitize_matplotlib_callbacks(fig):
 
 
 def _clean_obstacles(obstacles):
-    """Return only numeric obstacles (cylinder or box)."""
+    """Return obstacles formatted for plotting (boxes/cylinders/polygons)."""
     clean = []
     for obs in obstacles or []:
+        if is_polygon_obstacle(obs):
+            clean.append(obs)
+            continue
         try:
             arr = np.asarray(obs, dtype=float).reshape(-1)
         except Exception:
@@ -74,6 +82,33 @@ def _clean_points(seq):
         except Exception:
             continue
     return pts
+
+
+def _draw_polygon_prism(ax, obstacle, color="gray", alpha=0.3):
+    """Render a vertical polygonal prism obstacle."""
+    try:
+        verts = polygon_vertices(obstacle)
+        zmin, zmax = polygon_z_range(obstacle)
+    except ValueError:
+        return
+    base = np.column_stack((verts, np.full(len(verts), zmin)))
+    top = np.column_stack((verts, np.full(len(verts), zmax)))
+    faces = [base, top]
+    for i in range(len(verts)):
+        p1 = verts[i]
+        p2 = verts[(i + 1) % len(verts)]
+        faces.append(
+            np.array(
+                [
+                    [p1[0], p1[1], zmin],
+                    [p2[0], p2[1], zmin],
+                    [p2[0], p2[1], zmax],
+                    [p1[0], p1[1], zmax],
+                ]
+            )
+        )
+    poly = Poly3DCollection(faces, facecolor=color, edgecolor="dimgray", alpha=alpha)
+    ax.add_collection3d(poly)
 
 
 def _media_slug(name: Optional[str]) -> str:
@@ -156,6 +191,9 @@ def plot_3d_scene(bounds, obstacles, samples, raw_path, smooth_path, start, goal
 
     # Show obstacles (cylinders and/or boxes)
     for obs in obstacles or []:
+        if is_polygon_obstacle(obs):
+            _draw_polygon_prism(ax, obs, color="gray", alpha=0.3)
+            continue
         arr = np.asarray(obs, dtype=float).reshape(-1)
         if arr.size >= 6:
             xmin, ymin, zmin, xmax, ymax, zmax = arr[:6]
@@ -548,6 +586,9 @@ def animate_simulation(bounds, obstacles, samples,
     # Obstacles (cylinders and boxes)
     if obstacles:
         for obs in obstacles:
+            if is_polygon_obstacle(obs):
+                _draw_polygon_prism(ax, obs, color="blue", alpha=0.3)
+                continue
             arr = np.asarray(obs, dtype=float).reshape(-1)
             try:
                 if arr.size >= 6:
@@ -872,6 +913,9 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
         else:
             data = it
             t = float(dyn.get('default_spawn_time') or 0.0)
+        if is_polygon_obstacle(data):
+            spawns.append({"data": data, "time": t, "spawned": False})
+            continue
         try:
             arr = np.asarray(data, dtype=float).reshape(-1)
             spawns.append({"data": arr.tolist(), "time": t, "spawned": False})
@@ -880,6 +924,14 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
 
     # Helper: obstacle 'center' for range check
     def _obs_center(arr):
+        if is_polygon_obstacle(arr):
+            try:
+                verts = polygon_vertices(arr)
+                zmin, zmax = polygon_z_range(arr)
+                center_xy = np.mean(verts, axis=0)
+                return np.array([center_xy[0], center_xy[1], 0.5 * (zmin + zmax)])
+            except ValueError:
+                return np.zeros(3)
         arr = np.asarray(arr, dtype=float).reshape(-1)
         if arr.size >= 6:
             xmin, ymin, zmin, xmax, ymax, zmax = arr[:6]
@@ -891,7 +943,16 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
             return np.array([0.0,0.0,0.0])
 
     # Active obstacles list begins with baseline ones
-    active_obstacles = [list(np.asarray(o).reshape(-1)) for o in (obstacles or [])]
+    active_obstacles = []
+    for o in (obstacles or []):
+        if is_polygon_obstacle(o):
+            active_obstacles.append(o)
+        else:
+            try:
+                arr = np.asarray(o, dtype=float).reshape(-1)
+                active_obstacles.append(arr.tolist())
+            except Exception:
+                continue
 
     # Initial path + nodes
     path_pts = [tuple(map(float, p)) for p in path]
@@ -908,6 +969,9 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
 
     # Artists for obstacles; draw baseline
     def _draw_obs(ax, obs):
+        if is_polygon_obstacle(obs):
+            _draw_polygon_prism(ax, obs, color="gray", alpha=0.35)
+            return
         arr = np.asarray(obs, dtype=float).reshape(-1)
         if arr.size >= 6:
             _draw_box(ax, float(arr[0]), float(arr[1]), float(arr[2]), float(arr[3]), float(arr[4]), float(arr[5]), color='gray', alpha=0.35)
@@ -1063,7 +1127,10 @@ def animate_dynamic_simulation(bounds, obstacles, samples,
             if tnow + 1e-9 >= float(it['time']):
                 cen = _obs_center(it['data'])
                 if np.linalg.norm(cur - cen) <= sense + 1e-6:
-                    active_obstacles.append(list(np.asarray(it['data']).reshape(-1)))
+                    if is_polygon_obstacle(it['data']):
+                        active_obstacles.append(it['data'])
+                    else:
+                        active_obstacles.append(list(np.asarray(it['data']).reshape(-1)))
                     _draw_obs(ax, it['data'])
                     it['spawned'] = True
                     spawned_any = True

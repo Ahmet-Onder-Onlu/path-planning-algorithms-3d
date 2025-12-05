@@ -38,6 +38,39 @@
     "enable_adaptive_parameters": true,
     "description": "Hierarchical recovery behavior configuration"
   },
+  "local_avoidance": {
+    "algorithm": "apf",
+    "apf": {
+      "k_att": 1.0,
+      "k_rep": 2.0,
+      "influence_radius": 400.0
+    }
+  },
+  "dwa": {
+    "max_yaw_rate_deg": 18.0,
+    "max_pitch_rate_deg": 6.0,
+    "base_dt": 0.2,
+    "min_dt": 0.05,
+    "max_dt": 0.35,
+    "prediction_horizon": 4.0,
+    "speed_samples": 3,
+    "yaw_samples": 5,
+    "pitch_samples": 3
+  },
+  "dynamic": {
+    "enabled": true,
+    "detection_range_m": 1000.0,
+    "safety_radius_m": 250.0,
+    "tcpa_horizon_s": 60.0,
+    "obstacle": {
+      "position_enu": [1600.0, 1300.0, 150.0],
+      "radius_m": 220.0,
+      "height_m": 2500.0,
+      "speed_mps": 65.0,
+      "heading_deg": -135.0,
+      "climb_rate_mps": 0.0
+    }
+  },
   "comments": {
     "l1_tuning": "NAVL1_PERIOD: Reduce by 5 if turns too slow, increase by 1-2 if weaving. NAVL1_DAMPING: Typical 0.75, avoid below 0.6. WP_RADIUS: Set to turn radius for neat transitions.",
     "ppf_advantage": "Better for complex path recovery, avoids local minima with rotational forces",

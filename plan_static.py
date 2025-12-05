@@ -13,6 +13,13 @@ from path_planner.global_paths.theta_star import theta_star_search
 from path_planner.curves.b_spline import bspline_smooth
 from path_planner.utils import validate_path, path_length, derive_kinematic_limits
 from path_planner.io.missionplanner import path_to_geo_points, write_qgc_wpl
+from path_planner.no_fly_zones import fetch_mission_planner_hazards
+from path_planner.no_fly_zones.geometry import (
+    is_polygon_obstacle,
+    polygon_vertices,
+    polygon_z_range,
+    obstacle_bounds,
+)
 
 def _resample_by_axis_spacing(path_xyz: np.ndarray, axis_spacing):
     try:
@@ -42,16 +49,11 @@ def _as_np3(v):
 def _bounds_from_scene(start, goal, obstacles, margin=500.0):
     xs, ys, zs = [start[0], goal[0]], [start[1], goal[1]], [start[2], goal[2]]
     for obs in obstacles or []:
-        arr = np.asarray(obs, dtype=float).reshape(-1)
-        if arr.size >= 6:
-            xmin, ymin, zmin, xmax, ymax, zmax = arr[:6]
-            if xmin > xmax: xmin, xmax = xmax, xmin
-            if ymin > ymax: ymin, ymax = ymax, ymin
-            if zmin > zmax: zmin, zmax = zmax, zmin
-            xs += [xmin, xmax]; ys += [ymin, ymax]; zs += [zmin, zmax]
-        elif arr.size >= 5:
-            ox, oy, oz0, radius, height = arr[:5]
-            xs += [ox-radius, ox+radius]; ys += [oy-radius, oy+radius]; zs += [oz0, oz0+height]
+        try:
+            xmin, ymin, zmin, xmax, ymax, zmax = obstacle_bounds(obs)
+        except Exception:
+            continue
+        xs += [xmin, xmax]; ys += [ymin, ymax]; zs += [zmin, zmax]
     xmin, xmax = min(xs)-margin, max(xs)+margin
     ymin, ymax = min(ys)-margin, max(ys)+margin
     zmin, zmax = max(0.0, min(zs)-0.1*margin), max(zs)+0.1*margin
@@ -77,9 +79,63 @@ def _bounds_from_config(cfg, start, goal, obstacles):
     # Fallback to inferred bounds
     return _bounds_from_scene(start, goal, obstacles, margin=float(cfg.get("map_margin", 500.0)))
 
+
+def _load_obstacles_with_hazards(cfg):
+    obstacles = list(cfg.get("obstacles") or [])
+    hazard_cfg = cfg.get("hazard_fetch") or {}
+    hazards = []
+    if bool(hazard_cfg.get("enabled")):
+        origin_lat = cfg.get("origin_lat", cfg.get("ardupilot_origin_lat"))
+        origin_lon = cfg.get("origin_lon", cfg.get("ardupilot_origin_lon"))
+        origin_alt = cfg.get("origin_alt", cfg.get("ardupilot_origin_alt"))
+        if origin_lat is None or origin_lon is None or origin_alt is None:
+            raise ValueError("origin_lat/lon/alt required to fetch Mission Planner hazards")
+        cfg_sources = hazard_cfg.get("sources")
+        if not cfg_sources:
+            sources = [
+                "http://127.0.0.1:56781/hazards.kml",
+                "http://127.0.0.1:56781/groundhazards.kml",
+            ]
+        elif isinstance(cfg_sources, str):
+            sources = [cfg_sources]
+        else:
+            sources = list(cfg_sources)
+        hazard_ceiling = hazard_cfg.get("ceiling_m")
+        hazard_ceiling_val = float(hazard_ceiling) if hazard_ceiling is not None else None
+        hazards = fetch_mission_planner_hazards(
+            float(origin_lat),
+            float(origin_lon),
+            float(origin_alt),
+            sources=sources,
+            hazard_floor_m=float(hazard_cfg.get("floor_m", 0.0)),
+            hazard_ceiling_m=hazard_ceiling_val,
+            default_height_m=float(hazard_cfg.get("default_height_m", 2000.0)),
+            timeout=float(hazard_cfg.get("timeout_s", 2.0)),
+        )
+        cache_path = hazard_cfg.get("cache_file")
+        if cache_path:
+            Path(cache_path).parent.mkdir(parents=True, exist_ok=True)
+            Path(cache_path).write_text(json.dumps(hazards, indent=2), encoding="utf-8")
+        if hazards:
+            print(f"[hazards] Loaded {len(hazards)} polygons from Mission Planner local server.")
+        else:
+            print("[hazards] No Mission Planner hazards detected; continuing with static obstacles.")
+    return hazards + obstacles
+
 def _plot_png(bounds, obstacles, samples, raw_path, smooth_path, start, goal, out_path: Path):
     fig = plt.figure(figsize=(10,7)); ax = fig.add_subplot(111, projection="3d")
     for obs in obstacles or []:
+        if is_polygon_obstacle(obs):
+            try:
+                verts = polygon_vertices(obs)
+                zmin, zmax = polygon_z_range(obs)
+            except ValueError:
+                continue
+            xs = np.append(verts[:, 0], verts[0, 0])
+            ys = np.append(verts[:, 1], verts[0, 1])
+            ax.plot(xs, ys, np.full_like(xs, zmin), color="gray", alpha=0.6)
+            ax.plot(xs, ys, np.full_like(xs, zmax), color="gray", alpha=0.6)
+            continue
         arr = np.asarray(obs, dtype=float).reshape(-1)
         if arr.size >= 6:
             xmin,ymin,zmin,xmax,ymax,zmax = arr[:6]
@@ -216,7 +272,7 @@ def main():
     r_min=float(cfg.get("r_min",55.0)); speed=float(cfg.get("speed",50.0))
     max_pitch_deg=float(cfg.get("max_pitch_deg",12.0)); max_roll_deg=float(cfg.get("max_roll_deg",30.0)); max_yaw_deg=float(cfg.get("max_yaw_deg",30.0))
     start=_as_np3(cfg.get("start")); goal=_as_np3(cfg.get("goal")); start_yaw_deg=cfg.get("start_yaw_deg",None)
-    obstacles=cfg.get("obstacles") or []; sampling_mode=(cfg.get("sampling_mode") or "gaussian").strip().lower()
+    obstacles=_load_obstacles_with_hazards(cfg); sampling_mode=(cfg.get("sampling_mode") or "gaussian").strip().lower()
     bias_ratio=float(cfg.get("obstacle_bias_ratio",0.5)); sigma_scale=float(cfg.get("obstacle_sigma_scale",1.0))
     seed=cfg.get("seed",None); 
     if seed is not None: np.random.seed(int(seed))
@@ -237,7 +293,9 @@ def main():
     graph_time = t_graph2 - t_graph0
 
     out_dir=Path("sim/output"); out_dir.mkdir(parents=True,exist_ok=True)
-    origin_lat,origin_lon,origin_alt=cfg.get("origin_lat"),cfg.get("origin_lon"),cfg.get("origin_alt")
+    origin_lat = cfg.get("origin_lat", cfg.get("ardupilot_origin_lat"))
+    origin_lon = cfg.get("origin_lon", cfg.get("ardupilot_origin_lon"))
+    origin_alt = cfg.get("origin_alt", cfg.get("ardupilot_origin_alt"))
     if origin_lat is None or origin_lon is None or origin_alt is None:
         raise ValueError("origin_lat/lon/alt must be provided for Mission Planner export")
     # Run one or both algorithms

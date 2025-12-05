@@ -9,15 +9,29 @@ This example demonstrates the full pipeline:
 For fixed-wing UAVs in dynamic obstacle environments.
 """
 
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Tuple
 import numpy as np
 import json
+import argparse
+from pathlib import Path
+
+# Ensure package imports work when run as a script
+if __package__ is None or __package__ == "":
+    import sys
+    sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 from path_planner.local_planner import APFLocalPlanner, DynamicAPFPlanner
+from path_planner.local_planner.adaptive_dwa import plan_adaptive_dwa_path
 from path_planner.back_to_global import (
     HierarchicalRecoveryPlanner,
     L1NavigationController,
     PPFRecoveryPlanner,
+)
+from path_planner.no_fly_zones.geometry import obstacle_center
+from path_planner.utils import (
+    collision_risk,
+    velocity_from_speed_heading,
+    bbox_from_cylinder,
 )
 
 
@@ -47,11 +61,21 @@ class IntegratedUAVNavigationPipeline:
         
         # Initialize planners
         self._initialize_planners()
-        
+
         # State tracking
         self.navigation_state = 'normal'  # 'normal', 'local_avoidance', 'recovery'
         self.local_avoidance_active = False
         self.last_global_position = None
+
+        # Dynamic obstacle state
+        self.dynamic_cfg = self.config.get('dynamic', {})
+        self.dynamic_enabled = bool(self.dynamic_cfg.get('enabled', False))
+        self._dyn_initialized = False
+        self._dyn_pos = None  # np.ndarray([x,y,z])
+        self._dyn_vel = None  # np.ndarray([vx,vy,vz])
+        self._dyn_obstacle: Optional[Tuple[float, float, float, float, float, float]] = None
+        if self.dynamic_enabled:
+            self._init_dynamic_state()
     
     def _load_config(self, config_file: Optional[str]) -> Dict[str, Any]:
         """Load configuration from JSON file."""
@@ -93,14 +117,53 @@ class IntegratedUAVNavigationPipeline:
         )
         
         # Recovery to global path
-        ppf_cfg = self.config.get('ppf_parameters', {})
-        l1_cfg = self.config.get('l1_parameters', {})
+        ppf_cfg = dict(self.config.get('ppf_parameters', {}) or {})
+        l1_cfg = dict(self.config.get('l1_parameters', {}) or {})
+        # Drop non-ctor keys if present
+        for d in (ppf_cfg, l1_cfg):
+            d.pop('enabled', None)
+            d.pop('description', None)
         
         self.recovery_planner = HierarchicalRecoveryPlanner(
             method=self.config.get('recovery_method', 'auto'),
             ppf_params=ppf_cfg,
             l1_params=l1_cfg,
         )
+
+        # Local avoidance algorithm selection
+        la = self.config.get('local_avoidance', {})
+        self.local_algo = str(la.get('algorithm', 'apf')).lower()
+        # Tune APF from config if provided
+        apf_cfg = la.get('apf', {}) if isinstance(la, dict) else {}
+        if apf_cfg:
+            self.apf_planner.k_att = float(apf_cfg.get('k_att', self.apf_planner.k_att))
+            self.apf_planner.k_rep = float(apf_cfg.get('k_rep', self.apf_planner.k_rep))
+            self.apf_planner.influence_radius = float(apf_cfg.get('influence_radius', self.apf_planner.influence_radius))
+
+    def _init_dynamic_state(self) -> None:
+        cfg = self.dynamic_cfg
+        pos = cfg.get('obstacle', {}).get('position_enu', [2000.0, 1400.0, 0.0])
+        speed = float(cfg.get('obstacle', {}).get('speed_mps', 35.0))
+        heading = float(cfg.get('obstacle', {}).get('heading_deg', -45.0))
+        climb = float(cfg.get('obstacle', {}).get('climb_rate_mps', 0.0))
+        radius = float(cfg.get('obstacle', {}).get('radius_m', 250.0))
+        height = float(cfg.get('obstacle', {}).get('height_m', 3000.0))
+        self._dyn_pos = np.array(pos, dtype=float)
+        self._dyn_vel = velocity_from_speed_heading(speed, heading, climb)
+        self._dyn_obstacle = bbox_from_cylinder(self._dyn_pos[:2], radius, self._dyn_pos[2], self._dyn_pos[2] + height)
+        self._dyn_initialized = True
+
+    def _update_dynamic_state(self, dt: float) -> None:
+        if not self.dynamic_enabled:
+            return
+        if not self._dyn_initialized:
+            self._init_dynamic_state()
+        # Integrate obstacle motion
+        self._dyn_pos = self._dyn_pos + self._dyn_vel * float(max(dt, 0.0))
+        # Rebuild its AABB
+        radius = float(self.dynamic_cfg.get('obstacle', {}).get('radius_m', 250.0))
+        height = float(self.dynamic_cfg.get('obstacle', {}).get('height_m', 3000.0))
+        self._dyn_obstacle = bbox_from_cylinder(self._dyn_pos[:2], radius, self._dyn_pos[2], self._dyn_pos[2] + height)
     
     def plan_step(
         self,
@@ -110,6 +173,7 @@ class IntegratedUAVNavigationPipeline:
         current_roll: float,
         obstacles: Optional[List[tuple]] = None,
         obstacle_velocities: Optional[List[np.ndarray]] = None,
+        dt: float = 1.0,
     ) -> Dict[str, Any]:
         """
         Execute one planning step of the navigation pipeline.
@@ -136,7 +200,21 @@ class IntegratedUAVNavigationPipeline:
             'state': self.navigation_state,
             'timestamp': np.datetime64('now'),
         }
-        
+
+        # Update dynamic obstacle and fuse with static ones
+        if self.dynamic_enabled:
+            self._update_dynamic_state(dt)
+            dyn_list = [self._dyn_obstacle] if self._dyn_obstacle is not None else []
+            dyn_vels = [self._dyn_vel.copy()] if self._dyn_obstacle is not None else []
+            if obstacles:
+                obstacles = list(obstacles) + dyn_list
+            else:
+                obstacles = dyn_list
+            if obstacle_velocities:
+                obstacle_velocities = list(obstacle_velocities) + dyn_vels
+            else:
+                obstacle_velocities = dyn_vels if dyn_list else None
+
         # Get current target waypoint
         current_waypoint = self.global_path[self.current_waypoint_idx]
         waypoint_distance = np.linalg.norm(current_waypoint - uav_position)
@@ -153,44 +231,84 @@ class IntegratedUAVNavigationPipeline:
         # PHASE 1: Check for obstacles and activate local avoidance if needed
         needs_avoidance = False
         if obstacles:
-            # Check distance to nearest obstacle
-            min_obstacle_distance = float('inf')
-            for obs in obstacles:
-                # Simplified: use center of obstacle
-                obs_center = np.array([
-                    (obs[0] + obs[3]) / 2,
-                    (obs[1] + obs[4]) / 2,
-                    (obs[2] + obs[5]) / 2,
-                ])
-                dist = np.linalg.norm(uav_position - obs_center)
-                min_obstacle_distance = min(min_obstacle_distance, dist)
-            
-            # Activate avoidance if too close
-            if min_obstacle_distance < 30.0:
-                needs_avoidance = True
+            # If dynamic obstacle present, use CPA-based risk
+            collision_info = None
+            if self.dynamic_enabled and self._dyn_obstacle is not None:
+                det_range = float(self.dynamic_cfg.get('detection_range_m', 1000.0))
+                safety_r = float(self.dynamic_cfg.get('safety_radius_m', 200.0))
+                tcpa_hor = float(self.dynamic_cfg.get('tcpa_horizon_s', 60.0))
+                collision_info = collision_risk(
+                    uav_position, uav_velocity, self._dyn_pos, self._dyn_vel,
+                    safety_radius_m=safety_r, tcpa_horizon_s=tcpa_hor, detection_range_m=det_range,
+                )
+                needs_avoidance = bool(collision_info.get('risk', False))
+            else:
+                # Fallback: proximity only
+                min_obstacle_distance = float('inf')
+                for obs in obstacles:
+                    try:
+                        obs_center = obstacle_center(obs)
+                    except ValueError:
+                        continue
+                    dist = np.linalg.norm(uav_position - obs_center)
+                    min_obstacle_distance = min(min_obstacle_distance, dist)
+                if min_obstacle_distance < 30.0:
+                    needs_avoidance = True
+            if collision_info is not None:
+                result['collision'] = collision_info
         
         # PHASE 2: Local collision avoidance (if needed)
         if needs_avoidance:
             self.navigation_state = 'local_avoidance'
             self.local_avoidance_active = True
             
-            # Use APF for local avoidance
             # Note: Avoid going TOO far from global path during evasion
             lookahead_point = min(
                 self.current_waypoint_idx + 1,
                 len(self.global_path) - 1
             )
             evasion_waypoint = self.global_path[lookahead_point]
-            
-            avoidance_velocity = self.apf_planner.plan_adaptive(
-                uav_position,
-                uav_velocity,
-                evasion_waypoint,
-                evasion_waypoint,  # Goal
-                obstacles,
-                obstacle_velocities,
-            )
-            
+
+            if self.local_algo.startswith('dwa'):
+                dwa_params = {
+                    'current_speed': np.linalg.norm(uav_velocity),
+                    'dwa_max_yaw_rate_deg': self.config.get('dwa', {}).get('max_yaw_rate_deg', 18.0),
+                    'dwa_max_pitch_rate_deg': self.config.get('dwa', {}).get('max_pitch_rate_deg', 6.0),
+                    'dwa_base_dt': self.config.get('dwa', {}).get('base_dt', 0.2),
+                    'dwa_min_dt': self.config.get('dwa', {}).get('min_dt', 0.05),
+                    'dwa_max_dt': self.config.get('dwa', {}).get('max_dt', 0.35),
+                    'dwa_prediction_horizon': self.config.get('dwa', {}).get('prediction_horizon', 4.0),
+                    'dwa_speed_samples': self.config.get('dwa', {}).get('speed_samples', 3),
+                    'dwa_yaw_samples': self.config.get('dwa', {}).get('yaw_samples', 5),
+                    'dwa_pitch_samples': self.config.get('dwa', {}).get('pitch_samples', 3),
+                    'local_subtargets': [evasion_waypoint.tolist()],
+                }
+                best_path = plan_adaptive_dwa_path(
+                    tuple(uav_position.tolist()),
+                    tuple(evasion_waypoint.tolist()),
+                    bounds=[[ -1e9, 1e9 ], [ -1e9, 1e9 ], [ -1e9, 1e9 ]],
+                    obstacles=obstacles,
+                    params=dwa_params,
+                )
+                if best_path and len(best_path) >= 2:
+                    step_vec = np.array(best_path[1], dtype=float) - uav_position
+                    # Convert to velocity command over dt
+                    if np.linalg.norm(step_vec) > 1e-6:
+                        avoidance_velocity = step_vec / float(max(dt, 1e-6))
+                    else:
+                        avoidance_velocity = uav_velocity
+                else:
+                    avoidance_velocity = uav_velocity
+            else:
+                avoidance_velocity = self.apf_planner.plan_adaptive(
+                    uav_position,
+                    uav_velocity,
+                    evasion_waypoint,
+                    evasion_waypoint,  # Goal
+                    obstacles,
+                    obstacle_velocities,
+                )
+
             result['velocity_command'] = avoidance_velocity
             result['heading_command'] = np.arctan2(
                 avoidance_velocity[1], avoidance_velocity[0]
@@ -199,6 +317,7 @@ class IntegratedUAVNavigationPipeline:
                 'active': True,
                 'velocity': avoidance_velocity,
                 'evasion_target': evasion_waypoint,
+                'algorithm': self.local_algo,
             }
             
         # PHASE 3: Recovery to global path (if just exited avoidance or far from path)
@@ -246,7 +365,7 @@ class IntegratedUAVNavigationPipeline:
             
             result['velocity_command'] = cmd_vel
             result['heading_command'] = des_hdg
-            result['roll_command'] = des_roll if hasattr(self, 'l1_controller') else None
+            result['roll_command'] = des_roll
         
         self.last_global_position = uav_position.copy()
         return result
@@ -273,43 +392,83 @@ class IntegratedUAVNavigationPipeline:
 
 # Example usage
 if __name__ == "__main__":
-    # Create global path
-    global_path = [
-        np.array([0.0, 0.0, 50.0]),
-        np.array([50.0, 0.0, 50.0]),
-        np.array([100.0, 50.0, 50.0]),
-        np.array([150.0, 100.0, 50.0]),
-    ]
-    
-    # Create pipeline
+    parser = argparse.ArgumentParser(description="Integrated UAV pipeline dry-run")
+    parser.add_argument("--path-json", type=str, default=None,
+                        help="Path to ENU path JSON exported by plan_static (defaults to sample path).")
+    parser.add_argument("--config", type=str, default="examples/recovery_config.json",
+                        help="Recovery configuration JSON (defaults to examples/recovery_config.json).")
+    parser.add_argument("--hazard-json", type=str, default=None,
+                        help="Optional hazard/obstacle JSON (e.g., sim/output/hazards_cache.json).")
+    parser.add_argument("--steps", type=int, default=5, help="Number of simulation steps to run.")
+    parser.add_argument("--dt", type=float, default=1.0, help="Integration timestep for the dry-run [s].")
+    args = parser.parse_args()
+
+    def _load_path(path_json: Optional[str]) -> List[np.ndarray]:
+        if not path_json:
+            return [
+                np.array([0.0, 0.0, 50.0]),
+                np.array([50.0, 0.0, 50.0]),
+                np.array([100.0, 50.0, 50.0]),
+                np.array([150.0, 100.0, 50.0]),
+            ]
+        data = json.loads(Path(path_json).read_text(encoding="utf-8"))
+        pts = data.get("points_enu") or data.get("path") or data.get("points") or []
+        if not pts:
+            raise ValueError(f"No points found in {path_json}")
+        return [np.array(p[:3], dtype=float) for p in pts]
+
+    def _load_hazards(haz_json: Optional[str]):
+        if not haz_json:
+            return []
+        path = Path(haz_json)
+        if not path.is_file():
+            raise FileNotFoundError(haz_json)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return [data]
+        return list(data)
+
+    global_path = _load_path(args.path_json)
+    hazards = _load_hazards(args.hazard_json)
+
     pipeline = IntegratedUAVNavigationPipeline(
         global_path=global_path,
-        config_file=None,
+        config_file=args.config,
     )
-    
-    # Simulate a few steps
-    uav_pos = np.array([25.0, 5.0, 50.0])
-    uav_vel = np.array([10.0, 0.0, 0.0])
-    uav_hdg = 0.0  # radians
+
+    # Initialize vehicle state on the first waypoint
+    uav_pos = np.array(global_path[0], dtype=float)
+    uav_vel = np.array([15.0, 0.0, 0.0], dtype=float)
+    uav_hdg = 0.0
     roll = 0.0
-    
-    # Define some obstacles
-    obstacles = [
-        (40.0, -5.0, 45.0, 60.0, 5.0, 55.0),  # Obstacle near path
-    ]
-    
-    print("Navigation Pipeline Status:")
-    print(pipeline.get_pipeline_status())
-    print("\nPlanning step with obstacles...")
-    
-    result = pipeline.plan_step(
-        uav_pos, uav_vel, uav_hdg, roll,
-        obstacles=obstacles,
-    )
-    
-    print(f"State: {result['state']}")
-    print(f"Commanded velocity: {result['velocity_command']}")
-    if 'local_avoidance' in result:
-        print(f"Local avoidance active!")
-    if 'recovery' in result:
-        print(f"Recovery plan: {result['recovery']['method']}")
+
+    print("Navigation Pipeline Status (initial):")
+    print(json.dumps(pipeline.get_pipeline_status(), indent=2, default=float))
+
+    for step in range(max(1, args.steps)):
+        result = pipeline.plan_step(
+            uav_pos.copy(),
+            uav_vel.copy(),
+            uav_hdg,
+            roll,
+            obstacles=hazards,
+            dt=float(args.dt),
+        )
+        vel_cmd = np.array(result.get("velocity_command", uav_vel), dtype=float)
+        uav_pos = uav_pos + vel_cmd * float(args.dt)
+        uav_vel = vel_cmd
+        uav_hdg = float(result.get("heading_command", uav_hdg))
+        roll_val = result.get("roll_command", roll)
+        roll = float(roll if roll_val is None else roll_val)
+        info_extra = ""
+        if 'collision' in result:
+            c = result['collision']
+            info_extra = f" tcpa={c.get('tcpa',0):.1f}s dcpa={c.get('dcpa',0):.1f}m risk={c.get('risk',False)}"
+        print(f"[step {step+1}] state={result.get('state')} speed={np.linalg.norm(vel_cmd):.2f} m/s "
+              f"heading={np.degrees(uav_hdg):.1f} deg local_active={result.get('local_avoidance', {}).get('active', False)}")
+        if result.get("recovery"):
+            print(f"  -> recovery via {result['recovery'].get('method', 'unknown')} status={result['recovery'].get('status')}")
+        if info_extra:
+            print("  ->" + info_extra)
+    print("Final pipeline status:")
+    print(json.dumps(pipeline.get_pipeline_status(), indent=2, default=float))

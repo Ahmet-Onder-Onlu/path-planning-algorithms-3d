@@ -22,6 +22,24 @@ def _enu_to_latlon(origin_lat: float, origin_lon: float, east_m: float, north_m:
     return origin_lat + dlat, origin_lon + dlon
 
 
+def latlon_to_enu(origin_lat: float, origin_lon: float, lat: float, lon: float) -> Tuple[float, float]:
+    """
+    Convert geodetic latitude/longitude to local ENU east/north meters.
+
+    Args:
+        origin_lat/origin_lon: Local tangent origin (deg).
+        lat/lon: Target coordinate (deg).
+
+    Returns:
+        (east_m, north_m)
+    """
+    dlat_rad = math.radians(lat - origin_lat)
+    dlon_rad = math.radians(lon - origin_lon)
+    north = dlat_rad * EARTH_RADIUS_M
+    east = dlon_rad * EARTH_RADIUS_M * math.cos(math.radians(origin_lat))
+    return east, north
+
+
 def _normalize_path(path: Iterable[Sequence[float]]) -> List[Tuple[float, float, float]]:
     arr = np.asarray(path, dtype=float)
     if arr.ndim != 2 or arr.shape[1] < 3:

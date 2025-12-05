@@ -1,0 +1,78 @@
+﻿*** Begin Patch
+*** Update File: path_planner\no_fly_zones\missionplanner_hazards.py
+@@
+ def _extract_polygons_from_kml(kml_text: str) -> List[Dict]:
+@@
+     return polygons
+ 
++def _extract_polygons_from_poly(poly_text: str) -> List[Dict]:
++    """
++    Parse a simple OSM .poly file and return outer rings as polygons.
++
++    Typical format:
++        name
++        ring_header         # e.g., "1"; holes may use headers starting with '!'
++          lon lat
++          lon lat
++          ...
++        END                 # end ring
++        ...
++    END                     # end file
++    """
++    if not poly_text:
++        return []
++    lines = [ln.strip() for ln in poly_text.splitlines()]
++    if not lines:
++        return []
++    name = lines[0].strip() or "poly"
++    i = 1
++    out: List[Dict] = []
++    while i < len(lines):
++        header = lines[i].strip()
++        i += 1
++        if not header:
++            continue
++        if header.upper() == "END":
++            break
++        is_hole = header.startswith("!")
++        ring: List[Tuple[float, float, Optional[float]]] = []
++        while i < len(lines):
++            s = lines[i].strip()
++            i += 1
++            if not s:
++                continue
++            if s.upper() == "END":
++                break
++            parts = s.split()
++            if len(parts) < 2:
++                continue
++            try:
++                lon = float(parts[0])
++                lat = float(parts[1])
++                ring.append((lat, lon, None))
++            except Exception:
++                continue
++        if (not is_hole) and len(ring) >= 3:
++            out.append({"name": name, "coordinates": ring})
++    return out
+@@
+-    for src in sources:
+-        text = _read_text_from_source(src, timeout=timeout)
+-        if not text:
+-            continue
+-        polygons = _extract_polygons_from_kml(text)
++    for src in sources:
++        text = _read_text_from_source(src, timeout=timeout)
++        if not text:
++            continue
++        src_l = str(src).lower()
++        if src_l.endswith('.poly'):
++            polygons = _extract_polygons_from_poly(text)
++        else:
++            polygons = _extract_polygons_from_kml(text)
+         if not polygons:
+             continue
+         for pg in polygons:
+             try:
+                 obs = _convert_polygon_to_obstacle(
+*** End Patch

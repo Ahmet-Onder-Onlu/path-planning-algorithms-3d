@@ -323,3 +323,85 @@ def validate_kinematics_along_path(path, params: dict) -> dict:
     return {"length": len(pts), "violations": viol}
 
 
+# --- Dynamic collision prediction helpers ---
+def velocity_from_speed_heading(speed_mps: float, heading_deg: float, climb_rate_mps: float = 0.0) -> np.ndarray:
+    """
+    Build a 3D velocity vector from speed, heading (deg, XY plane), and climb rate.
+    Heading 0 deg points along +X, 90 deg along +Y.
+    """
+    spd = float(speed_mps)
+    th = math.radians(float(heading_deg))
+    vx = spd * math.cos(th)
+    vy = spd * math.sin(th)
+    vz = float(climb_rate_mps)
+    return np.array([vx, vy, vz], dtype=float)
+
+
+def closest_point_of_approach(p_u: np.ndarray, v_u: np.ndarray,
+                              p_o: np.ndarray, v_o: np.ndarray) -> dict:
+    """
+    Compute CPA/TCPA between UAV and moving obstacle in 3D (projected to XY for distance).
+
+    Returns dict with:
+      - tcpa: time to closest approach [s]
+      - dcpa: distance at closest approach [m] (XY-plane)
+      - p_u_cpa: UAV position at CPA (3D)
+      - p_o_cpa: Obstacle position at CPA (3D)
+    """
+    p_u = np.asarray(p_u, dtype=float)
+    v_u = np.asarray(v_u, dtype=float)
+    p_o = np.asarray(p_o, dtype=float)
+    v_o = np.asarray(v_o, dtype=float)
+
+    # Relative motion (use XY for distance metric)
+    r = (p_u - p_o)[:2]
+    v = (v_u - v_o)[:2]
+    v2 = float(np.dot(v, v))
+    if v2 <= 1e-12:
+        tcpa = 0.0
+    else:
+        tcpa = - float(np.dot(r, v)) / v2
+    # Clamp tcpa to non-negative (future only)
+    if not np.isfinite(tcpa):
+        tcpa = 0.0
+    tcpa = max(0.0, tcpa)
+
+    p_u_cpa = p_u + v_u * tcpa
+    p_o_cpa = p_o + v_o * tcpa
+    dcpa = float(np.linalg.norm((p_u_cpa - p_o_cpa)[:2]))
+    return {"tcpa": tcpa, "dcpa": dcpa, "p_u_cpa": p_u_cpa, "p_o_cpa": p_o_cpa}
+
+
+def collision_risk(p_u: np.ndarray, v_u: np.ndarray,
+                   p_o: np.ndarray, v_o: np.ndarray,
+                   safety_radius_m: float = 200.0,
+                   tcpa_horizon_s: float = 45.0,
+                   detection_range_m: float = 1000.0) -> dict:
+    """
+    Assess collision risk with a moving obstacle using CPA metrics.
+
+    Flags risk if:
+      - current separation < detection_range_m, and
+      - tcpa within horizon, and
+      - dcpa < safety_radius_m
+    """
+    p_u = np.asarray(p_u, dtype=float)
+    p_o = np.asarray(p_o, dtype=float)
+    cur_sep = float(np.linalg.norm((p_u - p_o)[:2]))
+    metrics = closest_point_of_approach(p_u, np.asarray(v_u, float), p_o, np.asarray(v_o, float))
+    risk = (
+        cur_sep <= float(detection_range_m) and
+        metrics["tcpa"] <= float(tcpa_horizon_s) and
+        metrics["dcpa"] <= float(safety_radius_m)
+    )
+    return {"risk": bool(risk), **metrics, "current_sep": cur_sep}
+
+
+def bbox_from_cylinder(center_xy: np.ndarray, radius_m: float, z_min: float, z_max: float):
+    """
+    Axis-aligned bounding box for a vertical cylinder used by local planner.
+    Returns (xmin, ymin, zmin, xmax, ymax, zmax).
+    """
+    cx, cy = float(center_xy[0]), float(center_xy[1])
+    r = float(max(radius_m, 0.0))
+    return (cx - r, cy - r, float(z_min), cx + r, cy + r, float(z_max))

@@ -21,6 +21,7 @@ import math
 import numpy as np
 
 from path_planner.utils import euclid
+from path_planner.no_fly_zones.geometry import obstacle_bounds
 
 
 class APFLocalPlanner:
@@ -128,7 +129,10 @@ class APFLocalPlanner:
             Repulsive potential value
         """
         # Extract obstacle bounds
-        xmin, ymin, zmin, xmax, ymax, zmax = obstacle[:6]
+        try:
+            xmin, ymin, zmin, xmax, ymax, zmax = obstacle_bounds(obstacle)
+        except ValueError:
+            return 0.0
         
         # Find closest point on obstacle to UAV
         closest_point = np.array([
@@ -171,7 +175,10 @@ class APFLocalPlanner:
         Returns:
             Repulsive force vector
         """
-        xmin, ymin, zmin, xmax, ymax, zmax = obstacle[:6]
+        try:
+            xmin, ymin, zmin, xmax, ymax, zmax = obstacle_bounds(obstacle)
+        except ValueError:
+            return np.zeros(3)
         
         # Closest point on obstacle
         closest_point = np.array([
@@ -241,7 +248,10 @@ class APFLocalPlanner:
             rotation_dir = rotation_dir / rotation_mag
         
         # Magnitude of rotational force (typically smaller than repulsive)
-        xmin, ymin, zmin, xmax, ymax, zmax = obstacle[:6]
+        try:
+            xmin, ymin, zmin, xmax, ymax, zmax = obstacle_bounds(obstacle)
+        except ValueError:
+            return np.zeros(3)
         closest_point = np.array([
             np.clip(uav_position[0], xmin, xmax),
             np.clip(uav_position[1], ymin, ymax),
@@ -422,7 +432,10 @@ class DynamicAPFPlanner(APFLocalPlanner):
         
         distances = []
         for obs in obstacles:
-            xmin, ymin, zmin, xmax, ymax, zmax = obs[:6]
+            try:
+                xmin, ymin, zmin, xmax, ymax, zmax = obstacle_bounds(obs)
+            except ValueError:
+                continue
             closest = np.array([
                 np.clip(uav_position[0], xmin, xmax),
                 np.clip(uav_position[1], ymin, ymax),

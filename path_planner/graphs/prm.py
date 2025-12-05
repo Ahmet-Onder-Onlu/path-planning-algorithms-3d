@@ -5,6 +5,15 @@ Sampling free-space and building a graph in 3D with obstacle checks
 import numpy as np
 import random
 
+from path_planner.no_fly_zones.geometry import (
+    is_polygon_obstacle,
+    polygon_vertices,
+    polygon_z_range,
+    point_in_polygon_xy,
+    segment_intersects_polygon_prism,
+    obstacle_bounds,
+)
+
 
 def _is_cylinder(obs_arr):
     return obs_arr.shape[0] >= 5 and obs_arr.shape[0] != 6
@@ -26,6 +35,15 @@ def point_in_obstacle(p, obstacles):
         return False
     x, y, z = p_arr[:3]
     for obs in obstacles or []:
+        if is_polygon_obstacle(obs):
+            try:
+                verts = polygon_vertices(obs)
+                zmin, zmax = polygon_z_range(obs)
+            except ValueError:
+                continue
+            if z >= zmin - 1e-9 and z <= zmax + 1e-9 and point_in_polygon_xy((x, y), verts):
+                return True
+            continue
         try:
             obs_arr = np.asarray(
                 obs if isinstance(obs, (list, tuple, np.ndarray)) else list(obs),
@@ -89,7 +107,7 @@ def _segment_hits_aabb(a, b, box):
 def segment_in_obstacle(a, b, obstacles):
     """Segment-obstacle intersection test in 3D.
 
-    Supports vertical cylinders and axis-aligned boxes (AABBs).
+    Supports vertical cylinders, axis-aligned boxes (AABBs), and polygonal prisms.
     Returns True if the segment intersects any obstacle.
     """
     if not obstacles:
@@ -106,6 +124,10 @@ def segment_in_obstacle(a, b, obstacles):
     A = dx * dx + dy * dy
 
     for obs in obstacles or []:
+        if is_polygon_obstacle(obs):
+            if segment_intersects_polygon_prism(a, b, obs):
+                return True
+            continue
         try:
             obs_arr = np.asarray(
                 obs if isinstance(obs, (list, tuple, np.ndarray)) else list(obs),
@@ -193,37 +215,54 @@ def sample_free_obstacle_biased(bounds, obstacles, n, bias_ratio=0.6, sigma_scal
     while len(samples) < n_bias and tries < max_tries:
         tries += 1
         choice = random.choice(obstacles)
-        arr = np.asarray(choice, dtype=float).reshape(-1)
-        if _is_cylinder(arr):
-            ox, oy, oz0, radius, height = arr[:5]
-            sigma_xy = max(1e-6, float(sigma_scale) * float(radius))
-            z_center = float(oz0) + 0.5 * float(height)
-            sigma_z = max(1.0, 0.35 * float(height))
-            x = np.random.normal(loc=ox, scale=sigma_xy)
-            y = np.random.normal(loc=oy, scale=sigma_xy)
-            z = np.random.normal(loc=z_center, scale=sigma_z)
-        elif _is_box(arr):
-            xmin, ymin, zmin, xmax, ymax, zmax = arr[:6]
-            if xmin > xmax: xmin, xmax = xmax, xmin
-            if ymin > ymax: ymin, ymax = ymax, ymin
-            if zmin > zmax: zmin, zmax = zmax, zmin
-            cx = 0.5 * (xmin + xmax)
-            cy = 0.5 * (ymin + ymax)
-            cz = 0.5 * (zmin + zmax)
-            width = max(1e-6, xmax - xmin)
-            depth = max(1e-6, ymax - ymin)
-            height = max(1e-6, zmax - zmin)
+        if is_polygon_obstacle(choice):
+            try:
+                bxmin, bymin, bzmin, bxmax, bymax, bzmax = obstacle_bounds(choice)
+            except ValueError:
+                continue
+            cx = 0.5 * (bxmin + bxmax)
+            cy = 0.5 * (bymin + bymax)
+            cz = 0.5 * (bzmin + bzmax)
+            width = max(1e-6, bxmax - bxmin)
+            depth = max(1e-6, bymax - bymin)
+            height = max(1e-6, bzmax - bzmin)
             sigma_xy = max(1e-6, float(sigma_scale) * 0.5 * max(width, depth))
-            z_center = cz
             sigma_z = max(1.0, 0.35 * float(height))
             x = np.random.normal(loc=cx, scale=sigma_xy)
             y = np.random.normal(loc=cy, scale=sigma_xy)
-            z = np.random.normal(loc=z_center, scale=sigma_z)
+            z = np.random.normal(loc=cz, scale=sigma_z)
         else:
-            # Fallback uniform if unknown format
-            x = np.random.uniform(xmin, xmax)
-            y = np.random.uniform(ymin, ymax)
-            z = np.random.uniform(zmin, zmax)
+            arr = np.asarray(choice, dtype=float).reshape(-1)
+            if _is_cylinder(arr):
+                ox, oy, oz0, radius, height = arr[:5]
+                sigma_xy = max(1e-6, float(sigma_scale) * float(radius))
+                z_center = float(oz0) + 0.5 * float(height)
+                sigma_z = max(1.0, 0.35 * float(height))
+                x = np.random.normal(loc=ox, scale=sigma_xy)
+                y = np.random.normal(loc=oy, scale=sigma_xy)
+                z = np.random.normal(loc=z_center, scale=sigma_z)
+            elif _is_box(arr):
+                xmin, ymin, zmin, xmax, ymax, zmax = arr[:6]
+                if xmin > xmax: xmin, xmax = xmax, xmin
+                if ymin > ymax: ymin, ymax = ymax, ymin
+                if zmin > zmax: zmin, zmax = zmax, zmin
+                cx = 0.5 * (xmin + xmax)
+                cy = 0.5 * (ymin + ymax)
+                cz = 0.5 * (zmin + zmax)
+                width = max(1e-6, xmax - xmin)
+                depth = max(1e-6, ymax - ymin)
+                height = max(1e-6, zmax - zmin)
+                sigma_xy = max(1e-6, float(sigma_scale) * 0.5 * max(width, depth))
+                z_center = cz
+                sigma_z = max(1.0, 0.35 * float(height))
+                x = np.random.normal(loc=cx, scale=sigma_xy)
+                y = np.random.normal(loc=cy, scale=sigma_xy)
+                z = np.random.normal(loc=z_center, scale=sigma_z)
+            else:
+                # Fallback uniform if unknown format
+                x = np.random.uniform(xmin, xmax)
+                y = np.random.uniform(ymin, ymax)
+                z = np.random.uniform(zmin, zmax)
 
         x = float(np.clip(x, xmin, xmax))
         y = float(np.clip(y, ymin, ymax))

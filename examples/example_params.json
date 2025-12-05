@@ -18,6 +18,22 @@
   ],
   "seed": 0,
   "start_yaw_deg": 20.0,
+  "origin_lat": 41.03573,
+  "origin_lon": 28.9876,
+  "origin_alt": 488.0,
+  "hazard_fetch": {
+    "enabled": true,
+    "sources": [
+      "poly1.poly",
+      "http://127.0.0.1:56781/hazards.kml",
+      "http://127.0.0.1:56781/groundhazards.kml"
+    ],
+    "cache_file": "sim/output/hazards_cache.json",
+    "floor_m": 0.0,
+    "ceiling_m": 4500.0,
+    "default_height_m": 2500.0,
+    "timeout_s": 2.5
+  },
   "show_plot": false,
   "global_algorithm": "D*Lite",
   "optimization_algorithm": "prm",
@@ -70,30 +86,11 @@
   "latency_predictive_enable": false,
   "latency_predict_delay": 2.0,
   "latency_predict_horizon": 2.0,
-"obstacles": [
-
-  [
-    3000.0,
-    1000.0,
-    0.0,
-    500.0,
-    2500.0
+  "obstacles": [
+    [3000.0, 1000.0, 0.0, 500.0, 2500.0],
+    [4500.0, 4500.0, 0.0, 400.0, 3000.0],
+    [7000.0, 5000.0, 0.0, 400.0, 3100.0]
   ],
-  [
-    4500.0,
-    4500.0,
-    0.0,
-    400.0,
-    3000.0
-  ],
-  [
-    7000.0,
-    5000.0,
-    0.0,
-    400.0,
-    3100.0
-  ]
-],
   "prm_sampling_mode": "gaussian",
   "prm_obstacle_bias": false,
   "prm_obstacle_bias_ratio": 0.4,

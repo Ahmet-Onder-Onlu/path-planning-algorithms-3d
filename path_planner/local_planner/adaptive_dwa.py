@@ -19,31 +19,23 @@ import numpy as np
 
 from path_planner.utils import euclid, heading_xy, angle_diff
 from path_planner.graphs.prm import segment_in_obstacle
+from path_planner.no_fly_zones.geometry import obstacle_bounds, obstacle_center
 
 
 def _obstacle_clearance(pt: np.ndarray, obstacles) -> float:
     best = float("inf")
     for obs in obstacles or []:
-        arr = np.asarray(obs, dtype=float).reshape(-1)
-        if arr.size >= 6:
-            xmin, ymin, zmin, xmax, ymax, zmax = arr[:6]
-            q = np.array(
-                [
-                    min(max(pt[0], xmin), xmax),
-                    min(max(pt[1], ymin), ymax),
-                    min(max(pt[2], zmin), zmax),
-                ]
-            )
-        elif arr.size >= 5:
-            q = np.array(
-                [
-                    arr[0],
-                    arr[1],
-                    min(max(pt[2], arr[2]), arr[2] + arr[4]),
-                ]
-            )
-        else:
+        try:
+            xmin, ymin, zmin, xmax, ymax, zmax = obstacle_bounds(obs)
+        except ValueError:
             continue
+        q = np.array(
+            [
+                min(max(pt[0], xmin), xmax),
+                min(max(pt[1], ymin), ymax),
+                min(max(pt[2], zmin), zmax),
+            ]
+        )
         best = min(best, float(np.linalg.norm(pt - q)))
     return best
 
@@ -155,12 +147,7 @@ def plan_adaptive_dwa_path(
 
 
 def _approx_center(obs: Sequence[float]) -> np.ndarray:
-    arr = np.asarray(obs, dtype=float).reshape(-1)
-    if arr.size >= 6:
-        return np.array(
-            [(arr[0] + arr[3]) * 0.5, (arr[1] + arr[4]) * 0.5, (arr[2] + arr[5]) * 0.5],
-            dtype=float,
-        )
-    if arr.size >= 5:
-        return np.array([arr[0], arr[1], arr[2] + 0.5 * arr[4]])
-    return np.zeros(3)
+    try:
+        return obstacle_center(obs)
+    except ValueError:
+        return np.zeros(3)
