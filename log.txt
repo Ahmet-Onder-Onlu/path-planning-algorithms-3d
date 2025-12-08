@@ -1,12 +1,13 @@
 Graf Ozeti:
   X[0.0,10000.0]  Y[0.0,10000.0]  Z[0.0,5000.0]
-  dugum sayisi = 2000, yonlu kenar sayisi = 115610
+  dugum sayisi = 2000, yonlu kenar sayisi = 116101
   etkili r_min = 441.40 m (roll limiti 441.40 m)
   V_stall = 21.56 m/s, phi_max icin V_stall = 23.17 m/s, kullanilan hiz = 50.00 m/s
   maksimum donus orani = 0.1133 rad/s
-  ornekleme zamani = 0.057 s, graf kurulumu = 3.091 s, toplam = 3.148 s
+  ornekleme zamani = 0.052 s, graf kurulumu = 3.246 s, toplam = 3.298 s
 
 Sonuclar (hesaplama suresi, toplam dugum ve kesfedilen dugum):
 Algoritma    |   Sure (s) |  Toplam Dugum (adet) |   Kesfedilen (adet) |  Yol Dugumu (adet) | Yol Uz. (m)
 ---------------------------------------------------------------------------------------------------------
-Theta*       |     11.039 |                 2000 |                4034 |                  4 |     12688.0  (RAHATLATILDI)
+D* Lite      |      0.711 |                 2000 |                 258 |                 15 |     12160.7  (RAHATLATILDI)
+Theta*       |      1.880 |                 2000 |                 706 |                  7 |     11923.6  (RAHATLATILDI)
