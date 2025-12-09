@@ -159,6 +159,12 @@ class IntegratedUAVNavigationPipeline:
             self.apf_planner.k_att = float(apf_cfg.get('k_att', self.apf_planner.k_att))
             self.apf_planner.k_rep = float(apf_cfg.get('k_rep', self.apf_planner.k_rep))
             self.apf_planner.influence_radius = float(apf_cfg.get('influence_radius', self.apf_planner.influence_radius))
+        dwa_cfg = {}
+        if isinstance(la, dict):
+            dwa_cfg = la.get('dwa', {}) or {}
+        if not dwa_cfg:
+            dwa_cfg = self.config.get('dwa', {}) or {}
+        self.dwa_params = dwa_cfg
 
     def _init_dynamic_state(self) -> None:
         cfg = self.dynamic_cfg
@@ -290,17 +296,18 @@ class IntegratedUAVNavigationPipeline:
             evasion_waypoint = self.global_path[lookahead_point]
 
             if self.local_algo.startswith('dwa'):
+                dwa_cfg = self.dwa_params or {}
                 dwa_params = {
                     'current_speed': np.linalg.norm(uav_velocity),
-                    'dwa_max_yaw_rate_deg': self.config.get('dwa', {}).get('max_yaw_rate_deg', 18.0),
-                    'dwa_max_pitch_rate_deg': self.config.get('dwa', {}).get('max_pitch_rate_deg', 6.0),
-                    'dwa_base_dt': self.config.get('dwa', {}).get('base_dt', 0.2),
-                    'dwa_min_dt': self.config.get('dwa', {}).get('min_dt', 0.05),
-                    'dwa_max_dt': self.config.get('dwa', {}).get('max_dt', 0.35),
-                    'dwa_prediction_horizon': self.config.get('dwa', {}).get('prediction_horizon', 4.0),
-                    'dwa_speed_samples': self.config.get('dwa', {}).get('speed_samples', 3),
-                    'dwa_yaw_samples': self.config.get('dwa', {}).get('yaw_samples', 5),
-                    'dwa_pitch_samples': self.config.get('dwa', {}).get('pitch_samples', 3),
+                    'dwa_max_yaw_rate_deg': dwa_cfg.get('max_yaw_rate_deg', 18.0),
+                    'dwa_max_pitch_rate_deg': dwa_cfg.get('max_pitch_rate_deg', 6.0),
+                    'dwa_base_dt': dwa_cfg.get('base_dt', 0.2),
+                    'dwa_min_dt': dwa_cfg.get('min_dt', 0.05),
+                    'dwa_max_dt': dwa_cfg.get('max_dt', 0.35),
+                    'dwa_prediction_horizon': dwa_cfg.get('prediction_horizon', 4.0),
+                    'dwa_speed_samples': dwa_cfg.get('speed_samples', 3),
+                    'dwa_yaw_samples': dwa_cfg.get('yaw_samples', 5),
+                    'dwa_pitch_samples': dwa_cfg.get('pitch_samples', 3),
                     'local_subtargets': [evasion_waypoint.tolist()],
                 }
                 best_path = plan_adaptive_dwa_path(

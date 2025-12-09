@@ -1,21 +1,21 @@
 Graf Ozeti:
   X[0.0,10000.0]  Y[0.0,10000.0]  Z[0.0,5000.0]
-  dugum sayisi = 2000, yonlu kenar sayisi = 115875
+  dugum sayisi = 2000, yonlu kenar sayisi = 116239
   etkili r_min = 441.40 m (roll limiti 441.40 m)
   V_stall = 21.56 m/s, phi_max icin V_stall = 23.17 m/s, kullanilan hiz = 50.00 m/s
   maksimum donus orani = 0.1133 rad/s
-  ornekleme zamani = 0.061 s, graf kurulumu = 3.319 s, toplam = 3.380 s
+  ornekleme zamani = 0.052 s, graf kurulumu = 3.268 s, toplam = 3.321 s
 
 Sonuclar (hesaplama suresi, toplam dugum ve kesfedilen dugum):
 Algoritma    |   Sure (s) |  Toplam Dugum (adet) |   Kesfedilen (adet) |  Yol Dugumu (adet) | Yol Uz. (m)
 ---------------------------------------------------------------------------------------------------------
-D* Lite      |      1.092 |                 2000 |                 369 |                 12 |     12264.5  (RAHATLATILDI)
+D* Lite      |      0.319 |                 2000 |                 129 |                 14 |     12436.5
 
 Dinamik Engel Kacis Ozeti:
   Lokal Algoritma : CAPF (APF)
   Geri Donus      : L1 Navigasyon
-  Engel Algilama  : 246 s
-  Lokal Kacis Suresi : 175.0 s
+  Engel Algilama  : 252 s
+  Lokal Kacis Suresi : 131.0 s
   L1 Geri Donus Suresi : 7.0 s
-  Maksimum Sapma : 115.6 m
+  Maksimum Sapma : 51.9 m
   Gorev Tamamlandi mi? : Evet

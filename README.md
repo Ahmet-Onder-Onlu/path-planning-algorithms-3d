@@ -12,6 +12,16 @@ Bu döküman, depodaki tüm planlama bileşenlerini tek noktada toplar. Global r
 ### 1.2 Lokal Kaçış (CAPF / DWA)
 - **CAPF (Charged Artificial Potential Field)**: `examples/recovery_config.json` içindeki `local_avoidance.algorithm = "apf"` ayarını kullanır. Dinamik engel algılanınca çekici/itici kuvvetlerle güvenli sapma üretir.
 - **Adaptive DWA**: Alternatif olarak `local_avoidance.algorithm = "adaptive_dwa"` seçilerek hız/pitch/yaw örnekleriyle kuadratik optimizasyon yapılır.
+- **Tek tuşla seçim**: `local_avoidance.algorithm` anahtarını `"apf"` veya `"dwa"` olarak değiştirmeniz yeterlidir. `available_algorithms` listesi geçerli seçenekleri hatırlatır.
+- **APF parametreleri** (`local_avoidance.apf`):
+  - `k_att`: Hedefe çekici kuvvetin kazancı. Büyük değer hızlı toparlama, çok yüksek değer ise salınım yapabilir.
+  - `k_rep`: Engellerden itici kuvvet. Artırmak daha agresif kaçış, fakat gereksiz manevralar doğurabilir.
+  - `influence_radius`: Engellerin kaç metre uzaktan itici alan oluşturduğunu belirler.
+- **DWA parametreleri** (`local_avoidance.dwa`):
+  - `max_yaw_rate_deg` / `max_pitch_rate_deg`: Aranacak maksimum dönüş hızları (deg/s).
+  - `base_dt`, `min_dt`, `max_dt`: Simülasyon adım süreleri (s); daha küçük değerler hassasiyet sağlar.
+  - `prediction_horizon`: Kaç saniyelik ileri simülasyon yapılacağı.
+  - `speed_samples`, `yaw_samples`, `pitch_samples`: Hız ve açı örnek sayıları; arttıkça daha iyi çözüm ama daha fazla hesaplama.
 
 ### 1.3 Back-To-Global (Hierarchical L1 + PPF)
 - **L1 Navigation Controller**: `recovery_behavior.priority = "L1"` ile aktif. Lokal kaçıştan sonra global yola pürüzsüz dönüş sağlar.

@@ -39,23 +39,27 @@
     "description": "Hierarchical recovery behavior configuration"
   },
   "local_avoidance": {
+    "description": "Local escape planner selection. Choose 'apf' for CAPF or 'dwa' for Adaptive Dynamic Window.",
+    "available_algorithms": ["apf", "dwa"],
     "algorithm": "apf",
     "apf": {
+      "description": "APF gains. k_att: attraction strength toward goal, k_rep: repulsion strength. influence_radius sets how far obstacle repulsion extends (m).",
       "k_att": 1.0,
       "k_rep": 2.0,
       "influence_radius": 400.0
+    },
+    "dwa": {
+      "description": "Adaptive DWA search window. Rates in deg/s, dt bounds in seconds, horizon in seconds, samples control search resolution.",
+      "max_yaw_rate_deg": 25.0,
+      "max_pitch_rate_deg": 15.0,
+      "base_dt": 0.2,
+      "min_dt": 0.05,
+      "max_dt": 0.35,
+      "prediction_horizon": 4.0,
+      "speed_samples": 3,
+      "yaw_samples": 5,
+      "pitch_samples": 3
     }
-  },
-  "dwa": {
-    "max_yaw_rate_deg": 18.0,
-    "max_pitch_rate_deg": 6.0,
-    "base_dt": 0.2,
-    "min_dt": 0.05,
-    "max_dt": 0.35,
-    "prediction_horizon": 4.0,
-    "speed_samples": 3,
-    "yaw_samples": 5,
-    "pitch_samples": 3
   },
   "dynamic": {
     "enabled": true,
