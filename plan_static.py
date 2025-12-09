@@ -129,6 +129,69 @@ def _load_obstacles_with_hazards(cfg):
             print("[hazards] No Mission Planner hazards detected; continuing with static obstacles.")
     return hazards + obstacles
 
+
+def _resample_path_fixed_spacing(points, spacing_m):
+    try:
+        spacing = float(spacing_m)
+    except Exception:
+        return np.asarray(points, dtype=float)
+    if spacing <= 0.0:
+        return np.asarray(points, dtype=float)
+    arr = np.asarray(points, dtype=float)
+    if arr.ndim != 2 or arr.shape[0] == 0:
+        return arr
+    coords = arr[:, :3]
+    if len(coords) == 1:
+        return coords
+    seg_lengths = np.linalg.norm(np.diff(coords, axis=0), axis=1)
+    cumulative = np.concatenate([[0.0], np.cumsum(seg_lengths)])
+    total = float(cumulative[-1])
+    if total <= 1e-6:
+        return coords
+    targets = list(np.arange(0.0, total, spacing))
+    if not targets or targets[-1] < total - 1e-6:
+        targets.append(total)
+    sampled = []
+    seg_idx = 0
+    for t in targets:
+        if t <= 0.0:
+            sampled.append(coords[0])
+            continue
+        while seg_idx < len(seg_lengths) and cumulative[seg_idx + 1] < t - 1e-9:
+            seg_idx += 1
+        if seg_idx >= len(seg_lengths):
+            sampled.append(coords[-1])
+            continue
+        seg_start = coords[seg_idx]
+        seg_end = coords[seg_idx + 1]
+        seg_len = max(seg_lengths[seg_idx], 1e-9)
+        ratio = (t - cumulative[seg_idx]) / seg_len
+        ratio = min(max(ratio, 0.0), 1.0)
+        sampled.append(seg_start + ratio * (seg_end - seg_start))
+    if (sampled[-1] != coords[-1]).any():
+        sampled.append(coords[-1])
+    return np.asarray(sampled, dtype=float)
+
+
+def _write_yaml_waypoints(points, algo_key, spacing, out_path: Path):
+    arr = np.asarray(points, dtype=float)
+    if arr.ndim != 2 or arr.shape[0] == 0:
+        return
+    disp_name = _algo_display_name(algo_key)
+    lines = [
+        f"algorithm: {disp_name}",
+        f"spacing_m: {float(spacing):.3f}",
+        "waypoints:",
+    ]
+    for idx, pt in enumerate(arr):
+        x, y, z = (float(pt[0]), float(pt[1]), float(pt[2] if arr.shape[1] >= 3 else 0.0))
+        lines.append(f"  - index: {idx}")
+        lines.append(f"    x: {x:.3f}")
+        lines.append(f"    y: {y:.3f}")
+        lines.append(f"    z: {z:.3f}")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
 def _plot_comparison(bounds, obstacles, samples, start, goal, results, graph_nodes, graph_edges, out_path: Path):
     if not results:
         return
@@ -476,6 +539,7 @@ def main():
     r_min_eff = float(kin["r_min_eff"])
     speed_eff = float(kin["speed_eff"])
     algos = [algo] if algo != "both" else ["dstar", "theta"]
+    yaml_spacing_m = float(cfg.get("yaml_spacing_m", 200.0))
     waypoint_axis_spacing = cfg.get("waypoint_axis_spacing")
     rows = []
     for a in algos:
@@ -491,6 +555,11 @@ def main():
         mission_path = out_dir / f"{res['algo']}_qgc.waypoints"
         write_qgc_wpl(geo_pts, mission_path, start_yaw_deg=start_yaw_deg)
         print(f"{_algo_display_name(res['algo'])} waypoint cikti -> {mission_path}")
+        if yaml_spacing_m > 0.0:
+            resampled = _resample_path_fixed_spacing(res["smooth"], yaml_spacing_m)
+            yaml_path = out_dir / f"{res['algo']}_waypoints.yaml"
+            _write_yaml_waypoints(resampled, res["algo"], yaml_spacing_m, yaml_path)
+            print(f"{_algo_display_name(res['algo'])} YAML cikti -> {yaml_path}")
 
     success_rows = [r for r in rows if not r.get("failed") and r.get("smooth") is not None]
     comparison_png = out_dir / "global_karsilastirma.png"

@@ -59,12 +59,12 @@
   },
   "dynamic": {
     "enabled": true,
-    "detection_range_m": 1000.0,
+    "detection_range_m": 2000.0,
     "safety_radius_m": 700.0,
     "tcpa_horizon_s": 75.0,
     "obstacle": {
-      "position_enu": [6000.0, 6000.0, 0.0],
-      "radius_m": 700.0,
+      "position_enu": [6514.0, 6185.0, 0.0],
+      "radius_m": 100.0,
       "height_m": 3100.0,
       "speed_mps": 0.0,
       "heading_deg": 0.0,

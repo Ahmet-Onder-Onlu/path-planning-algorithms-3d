@@ -1,449 +1,530 @@
 Dinamik Kacis Simulasyonu
-[000] state=normal           speed= 34.4 m/s dist=  34.4 m risk=False
-[001] state=normal           speed= 50.0 m/s dist=  66.1 m risk=False
-[002] state=normal           speed= 20.0 m/s dist=  16.1 m risk=False
-[003] state=normal           speed= 23.2 m/s dist=  29.0 m risk=False
-[004] state=normal           speed= 37.5 m/s dist=  37.5 m risk=False
-[005] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
-[006] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[007] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[008] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
-[009] state=normal           speed= 23.8 m/s dist=  29.7 m risk=False
-[010] state=normal           speed= 35.3 m/s dist=  35.3 m risk=False
-[011] state=normal           speed= 23.3 m/s dist=  29.1 m risk=False
-[012] state=normal           speed= 34.7 m/s dist=  34.7 m risk=False
-[013] state=normal           speed= 22.9 m/s dist=  28.6 m risk=False
-[014] state=normal           speed= 34.2 m/s dist=  34.2 m risk=False
-[015] state=normal           speed= 22.6 m/s dist=  28.3 m risk=False
-[016] state=normal           speed= 33.8 m/s dist=  33.8 m risk=False
-[017] state=normal           speed= 22.5 m/s dist=  28.1 m risk=False
-[018] state=normal           speed= 33.6 m/s dist=  33.6 m risk=False
-[019] state=normal           speed= 22.4 m/s dist=  28.0 m risk=False
-[020] state=normal           speed= 33.6 m/s dist=  33.6 m risk=False
-[021] state=normal           speed= 22.4 m/s dist=  28.0 m risk=False
-[022] state=normal           speed= 33.7 m/s dist=  33.7 m risk=False
-[023] state=normal           speed= 22.6 m/s dist=  28.2 m risk=False
-[024] state=normal           speed= 34.0 m/s dist=  34.0 m risk=False
-[025] state=normal           speed= 22.9 m/s dist=  28.6 m risk=False
-[026] state=normal           speed= 34.5 m/s dist=  34.5 m risk=False
-[027] state=normal           speed= 23.2 m/s dist=  29.0 m risk=False
-[028] state=normal           speed= 35.1 m/s dist=  35.1 m risk=False
-[029] state=normal           speed= 23.7 m/s dist=  29.6 m risk=False
-[030] state=normal           speed= 35.9 m/s dist=  35.9 m risk=False
-[031] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[032] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
-[033] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[034] state=normal           speed= 31.5 m/s dist=  31.5 m risk=False
-[035] state=normal           speed= 32.0 m/s dist=  32.0 m risk=False
-[036] state=normal           speed= 32.5 m/s dist=  32.5 m risk=False
-[037] state=normal           speed= 33.0 m/s dist=  33.0 m risk=False
-[038] state=normal           speed= 33.5 m/s dist=  33.5 m risk=False
-[039] state=normal           speed= 34.1 m/s dist=  34.1 m risk=False
-[040] state=normal           speed= 34.7 m/s dist=  34.7 m risk=False
-[041] state=normal           speed= 35.2 m/s dist=  35.2 m risk=False
-[042] state=normal           speed= 35.8 m/s dist=  35.8 m risk=False
-[043] state=normal           speed= 36.5 m/s dist=  36.5 m risk=False
-[044] state=normal           speed= 36.4 m/s dist=  36.4 m risk=False
-[045] state=normal           speed= 36.0 m/s dist=  36.0 m risk=False
-[046] state=normal           speed= 35.5 m/s dist=  35.5 m risk=False
-[047] state=normal           speed= 35.1 m/s dist=  35.1 m risk=False
-[048] state=normal           speed= 34.7 m/s dist=  34.7 m risk=False
-[049] state=normal           speed= 34.4 m/s dist=  34.4 m risk=False
-[050] state=normal           speed= 34.0 m/s dist=  34.0 m risk=False
-[051] state=normal           speed= 33.6 m/s dist=  33.6 m risk=False
-[052] state=normal           speed= 33.3 m/s dist=  33.3 m risk=False
-[053] state=normal           speed= 33.0 m/s dist=  33.0 m risk=False
-[054] state=normal           speed= 32.7 m/s dist=  32.7 m risk=False
-[055] state=normal           speed= 32.4 m/s dist=  32.4 m risk=False
-[056] state=normal           speed= 32.1 m/s dist=  32.1 m risk=False
-[057] state=normal           speed= 31.8 m/s dist=  31.8 m risk=False
-[058] state=normal           speed= 31.6 m/s dist=  31.6 m risk=False
-[059] state=normal           speed= 31.4 m/s dist=  31.4 m risk=False
-[060] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
-[061] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[062] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[063] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
-[064] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
-[065] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[066] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[067] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
-[068] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
-[069] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
-[070] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
-[071] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
-[072] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
-[073] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
-[074] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[075] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[076] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[077] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
-[078] state=normal           speed= 23.9 m/s dist=  29.9 m risk=False
-[079] state=normal           speed= 35.7 m/s dist=  35.7 m risk=False
-[080] state=normal           speed= 23.7 m/s dist=  29.6 m risk=False
-[081] state=normal           speed= 35.4 m/s dist=  35.4 m risk=False
-[082] state=normal           speed= 23.5 m/s dist=  29.4 m risk=False
-[083] state=normal           speed= 35.2 m/s dist=  35.2 m risk=False
-[084] state=normal           speed= 23.5 m/s dist=  29.4 m risk=False
-[085] state=normal           speed= 35.3 m/s dist=  35.3 m risk=False
-[086] state=normal           speed= 23.6 m/s dist=  29.5 m risk=False
-[087] state=normal           speed= 35.5 m/s dist=  35.5 m risk=False
-[088] state=normal           speed= 23.8 m/s dist=  29.7 m risk=False
-[089] state=normal           speed= 35.9 m/s dist=  35.9 m risk=False
-[090] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
-[091] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[092] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
-[093] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[094] state=normal           speed= 31.4 m/s dist=  31.4 m risk=False
-[095] state=normal           speed= 31.8 m/s dist=  31.8 m risk=False
-[096] state=normal           speed= 32.2 m/s dist=  32.2 m risk=False
-[097] state=normal           speed= 32.6 m/s dist=  32.6 m risk=False
-[098] state=normal           speed= 33.1 m/s dist=  33.1 m risk=False
-[099] state=normal           speed= 33.6 m/s dist=  33.6 m risk=False
-[100] state=normal           speed= 34.1 m/s dist=  34.1 m risk=False
-[101] state=normal           speed= 34.6 m/s dist=  34.6 m risk=False
-[102] state=normal           speed= 35.2 m/s dist=  35.2 m risk=False
-[103] state=normal           speed= 35.8 m/s dist=  35.8 m risk=False
-[104] state=normal           speed= 35.8 m/s dist=  35.8 m risk=False
-[105] state=normal           speed= 35.4 m/s dist=  35.4 m risk=False
-[106] state=normal           speed= 35.0 m/s dist=  35.0 m risk=False
-[107] state=normal           speed= 34.6 m/s dist=  34.6 m risk=False
-[108] state=normal           speed= 34.3 m/s dist=  34.3 m risk=False
-[109] state=normal           speed= 33.9 m/s dist=  33.9 m risk=False
-[110] state=normal           speed= 33.6 m/s dist=  33.6 m risk=False
-[111] state=normal           speed= 33.2 m/s dist=  33.2 m risk=False
-[112] state=normal           speed= 32.9 m/s dist=  32.9 m risk=False
-[113] state=normal           speed= 32.6 m/s dist=  32.6 m risk=False
-[114] state=normal           speed= 32.3 m/s dist=  32.3 m risk=False
-[115] state=normal           speed= 32.1 m/s dist=  32.1 m risk=False
-[116] state=normal           speed= 31.8 m/s dist=  31.8 m risk=False
-[117] state=normal           speed= 31.6 m/s dist=  31.6 m risk=False
-[118] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
-[119] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[120] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
-[121] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
-[122] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
-[123] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[124] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[125] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
-[126] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
-[127] state=normal           speed= 24.0 m/s dist=  30.0 m risk=False
-[128] state=normal           speed= 35.9 m/s dist=  35.9 m risk=False
-[129] state=normal           speed= 23.9 m/s dist=  29.9 m risk=False
-[130] state=normal           speed= 35.8 m/s dist=  35.8 m risk=False
-[131] state=normal           speed= 23.9 m/s dist=  29.9 m risk=False
-[132] state=normal           speed= 35.8 m/s dist=  35.8 m risk=False
-[133] state=normal           speed= 23.9 m/s dist=  29.9 m risk=False
-[134] state=normal           speed= 35.9 m/s dist=  35.9 m risk=False
-[135] state=normal           speed= 24.0 m/s dist=  30.0 m risk=False
-[136] state=normal           speed= 36.1 m/s dist=  36.1 m risk=False
+[000] state=normal           speed= 32.1 m/s dist=  32.1 m risk=False
+[001] state=normal           speed= 50.0 m/s dist=  58.0 m risk=False
+[002] state=normal           speed= 37.6 m/s dist=  37.6 m risk=False
+[003] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[004] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[005] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
+[006] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
+[007] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
+[008] state=normal           speed= 24.0 m/s dist=  30.0 m risk=False
+[009] state=normal           speed= 35.9 m/s dist=  35.9 m risk=False
+[010] state=normal           speed= 23.9 m/s dist=  29.9 m risk=False
+[011] state=normal           speed= 35.8 m/s dist=  35.8 m risk=False
+[012] state=normal           speed= 23.9 m/s dist=  29.8 m risk=False
+[013] state=normal           speed= 35.8 m/s dist=  35.8 m risk=False
+[014] state=normal           speed= 23.9 m/s dist=  29.8 m risk=False
+[015] state=normal           speed= 35.8 m/s dist=  35.8 m risk=False
+[016] state=normal           speed= 23.9 m/s dist=  29.9 m risk=False
+[017] state=normal           speed= 35.9 m/s dist=  35.9 m risk=False
+[018] state=normal           speed= 24.0 m/s dist=  30.0 m risk=False
+[019] state=normal           speed= 36.0 m/s dist=  36.0 m risk=False
+[020] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
+[021] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
+[022] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[023] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[024] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[025] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[026] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
+[027] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
+[028] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
+[029] state=normal           speed= 31.4 m/s dist=  31.4 m risk=False
+[030] state=normal           speed= 31.6 m/s dist=  31.6 m risk=False
+[031] state=normal           speed= 31.8 m/s dist=  31.8 m risk=False
+[032] state=normal           speed= 32.0 m/s dist=  32.0 m risk=False
+[033] state=normal           speed= 32.2 m/s dist=  32.2 m risk=False
+[034] state=normal           speed= 32.4 m/s dist=  32.4 m risk=False
+[035] state=normal           speed= 32.7 m/s dist=  32.7 m risk=False
+[036] state=normal           speed= 32.6 m/s dist=  32.6 m risk=False
+[037] state=normal           speed= 32.5 m/s dist=  32.5 m risk=False
+[038] state=normal           speed= 32.4 m/s dist=  32.4 m risk=False
+[039] state=normal           speed= 32.3 m/s dist=  32.3 m risk=False
+[040] state=normal           speed= 32.3 m/s dist=  32.3 m risk=False
+[041] state=normal           speed= 32.2 m/s dist=  32.2 m risk=False
+[042] state=normal           speed= 32.1 m/s dist=  32.1 m risk=False
+[043] state=normal           speed= 32.0 m/s dist=  32.0 m risk=False
+[044] state=normal           speed= 31.9 m/s dist=  31.9 m risk=False
+[045] state=normal           speed= 31.9 m/s dist=  31.9 m risk=False
+[046] state=normal           speed= 31.8 m/s dist=  31.8 m risk=False
+[047] state=normal           speed= 31.7 m/s dist=  31.7 m risk=False
+[048] state=normal           speed= 31.6 m/s dist=  31.6 m risk=False
+[049] state=normal           speed= 31.6 m/s dist=  31.6 m risk=False
+[050] state=normal           speed= 31.5 m/s dist=  31.5 m risk=False
+[051] state=normal           speed= 31.4 m/s dist=  31.4 m risk=False
+[052] state=normal           speed= 31.4 m/s dist=  31.4 m risk=False
+[053] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
+[054] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
+[055] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
+[056] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
+[057] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
+[058] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
+[059] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
+[060] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
+[061] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
+[062] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
+[063] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[064] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[065] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[066] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[067] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[068] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[069] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[070] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[071] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[072] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[073] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[074] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[075] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[076] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[077] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[078] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[079] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[080] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[081] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[082] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[083] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[084] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[085] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[086] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[087] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[088] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[089] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[090] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[091] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[092] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[093] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[094] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[095] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[096] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[097] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[098] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[099] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[100] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[101] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[102] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[103] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[104] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[105] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[106] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[107] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[108] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[109] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[110] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[111] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[112] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[113] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[114] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[115] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[116] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[117] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[118] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[119] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[120] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[121] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[122] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[123] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[124] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[125] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[126] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[127] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[128] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[129] state=normal           speed= 30.5 m/s dist=  30.6 m risk=False
+[130] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[131] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[132] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[133] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[134] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[135] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[136] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
 [137] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
-[138] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[139] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[140] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
-[141] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
-[142] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
-[143] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[144] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
-[145] state=normal           speed= 31.4 m/s dist=  31.4 m risk=False
-[146] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
-[147] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
-[148] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
-[149] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[150] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[151] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[152] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
-[153] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
-[154] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
-[155] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[156] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[157] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[158] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[159] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
-[160] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
-[161] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[138] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
+[139] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
+[140] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
+[141] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
+[142] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
+[143] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
+[144] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
+[145] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
+[146] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
+[147] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
+[148] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
+[149] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
+[150] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
+[151] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
+[152] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
+[153] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[154] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[155] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[156] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[157] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[158] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[159] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[160] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[161] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
 [162] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
-[163] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[163] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
 [164] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[165] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[166] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[167] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[168] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
+[165] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
+[166] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
+[167] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
+[168] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
 [169] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
-[170] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[171] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[172] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[173] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[174] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
-[175] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
-[176] state=normal           speed= 31.4 m/s dist=  31.4 m risk=False
-[177] state=normal           speed= 31.4 m/s dist=  31.4 m risk=False
-[178] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
-[179] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[180] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
-[181] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[182] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[170] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
+[171] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[172] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[173] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[174] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[175] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[176] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[177] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[178] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[179] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[180] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[181] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[182] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
 [183] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
-[184] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
-[185] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[186] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[187] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
-[188] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
-[189] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
-[190] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
-[191] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
-[192] state=normal           speed= 30.0 m/s dist=  30.0 m risk=False
-[193] state=normal           speed= 30.0 m/s dist=  30.0 m risk=False
-[194] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
-[195] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
-[196] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
-[197] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
-[198] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
-[199] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[200] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[201] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[202] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
-[203] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
-[204] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[184] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[185] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[186] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[187] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[188] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[189] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[190] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[191] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[192] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[193] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[194] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[195] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[196] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[197] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[198] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[199] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[200] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[201] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[202] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[203] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[204] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
 [205] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
-[206] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[207] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[208] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
-[209] state=normal           speed= 31.5 m/s dist=  31.5 m risk=False
-[210] state=normal           speed= 31.5 m/s dist=  31.5 m risk=False
-[211] state=normal           speed= 31.4 m/s dist=  31.4 m risk=False
-[212] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
-[213] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[214] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[215] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
-[216] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
-[217] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[218] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
-[219] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
-[220] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
-[221] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
-[222] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
-[223] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[224] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[225] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[226] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[227] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[228] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[229] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[206] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
+[207] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
+[208] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
+[209] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
+[210] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
+[211] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
+[212] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
+[213] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
+[214] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
+[215] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
+[216] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
+[217] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
+[218] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
+[219] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
+[220] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
+[221] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[222] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[223] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[224] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[225] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[226] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[227] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[228] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[229] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
 [230] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
 [231] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
 [232] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
 [233] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[234] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[235] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[236] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
-[237] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
-[238] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
-[239] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
-[240] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
-[241] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[242] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[243] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
-[244] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[245] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[246] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
-[247] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
-[248] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
-[249] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[250] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[251] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
-[252] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[253] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
-[254] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
-[255] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
-[256] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
-[257] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
-[258] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[259] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[260] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[261] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[262] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[263] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[264] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[265] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[266] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[267] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[268] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[269] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[270] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
-[271] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
-[272] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
-[273] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
-[274] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
-[275] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[276] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
-[277] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[278] state=normal           speed= 10.0 m/s dist=  31.1 m risk=True
-[279] state=local_avoidance  speed= 18.0 m/s dist=1426.2 m risk=False
-[280] state=normal           speed= 10.0 m/s dist=1408.7 m risk=True
-[281] state=local_avoidance  speed= 18.0 m/s dist=1398.7 m risk=False
-[282] state=normal           speed= 10.0 m/s dist=1382.1 m risk=True
-[283] state=local_avoidance  speed= 18.0 m/s dist=1372.1 m risk=False
-[284] state=normal           speed= 10.0 m/s dist=1355.6 m risk=True
-[285] state=local_avoidance  speed= 18.0 m/s dist=1345.6 m risk=False
-[286] state=normal           speed= 10.0 m/s dist=1329.3 m risk=True
-[287] state=local_avoidance  speed= 18.0 m/s dist=1319.3 m risk=False
-[288] state=normal           speed= 10.0 m/s dist=1303.2 m risk=True
-[289] state=local_avoidance  speed= 18.0 m/s dist=1293.2 m risk=False
-[290] state=normal           speed= 10.0 m/s dist=1277.3 m risk=True
-[291] state=local_avoidance  speed= 18.0 m/s dist=1267.3 m risk=False
-[292] state=normal           speed= 10.0 m/s dist=1251.5 m risk=True
-[293] state=local_avoidance  speed= 18.0 m/s dist=1241.5 m risk=False
-[294] state=normal           speed= 10.0 m/s dist=1226.0 m risk=True
-[295] state=local_avoidance  speed= 18.0 m/s dist=1216.0 m risk=False
-[296] state=normal           speed= 10.0 m/s dist=1200.7 m risk=True
-[297] state=local_avoidance  speed= 18.0 m/s dist=1190.7 m risk=False
-[298] state=normal           speed= 10.0 m/s dist=1175.7 m risk=True
-[299] state=local_avoidance  speed= 18.0 m/s dist=1165.7 m risk=False
-[300] state=normal           speed= 10.0 m/s dist=1150.9 m risk=True
-[301] state=local_avoidance  speed= 18.0 m/s dist=1140.9 m risk=False
-[302] state=normal           speed= 10.0 m/s dist=1126.4 m risk=True
-[303] state=local_avoidance  speed= 18.0 m/s dist=1116.4 m risk=False
-[304] state=normal           speed= 10.0 m/s dist=1102.1 m risk=True
-[305] state=local_avoidance  speed= 18.0 m/s dist=1092.1 m risk=False
-[306] state=normal           speed= 10.0 m/s dist=1078.0 m risk=True
-[307] state=local_avoidance  speed= 18.0 m/s dist=1068.0 m risk=False
-[308] state=normal           speed= 10.0 m/s dist=1053.7 m risk=True
-[309] state=local_avoidance  speed= 10.0 m/s dist=1043.7 m risk=True
-[310] state=local_avoidance  speed= 10.0 m/s dist=1033.7 m risk=True
-[311] state=local_avoidance  speed= 10.0 m/s dist=1023.7 m risk=True
-[312] state=local_avoidance  speed= 10.0 m/s dist=1013.7 m risk=True
-[313] state=local_avoidance  speed= 10.0 m/s dist=1003.7 m risk=True
-[314] state=local_avoidance  speed= 10.0 m/s dist= 993.7 m risk=True
-[315] state=local_avoidance  speed= 10.0 m/s dist= 983.7 m risk=True
-[316] state=local_avoidance  speed= 10.0 m/s dist= 973.7 m risk=True
-[317] state=local_avoidance  speed= 10.0 m/s dist= 963.7 m risk=True
-[318] state=local_avoidance  speed= 10.0 m/s dist= 953.7 m risk=True
-[319] state=local_avoidance  speed= 10.0 m/s dist= 943.7 m risk=True
-[320] state=local_avoidance  speed= 10.0 m/s dist= 933.7 m risk=True
-[321] state=local_avoidance  speed= 10.0 m/s dist= 923.7 m risk=True
-[322] state=local_avoidance  speed= 10.0 m/s dist= 913.7 m risk=True
-[323] state=local_avoidance  speed= 10.0 m/s dist= 903.7 m risk=True
-[324] state=local_avoidance  speed= 10.0 m/s dist= 893.7 m risk=True
-[325] state=local_avoidance  speed= 10.0 m/s dist= 883.7 m risk=True
-[326] state=local_avoidance  speed= 10.0 m/s dist= 873.7 m risk=True
-[327] state=local_avoidance  speed= 10.0 m/s dist= 863.7 m risk=True
-[328] state=local_avoidance  speed= 10.0 m/s dist= 853.7 m risk=True
-[329] state=local_avoidance  speed= 10.0 m/s dist= 843.7 m risk=True
-[330] state=local_avoidance  speed= 10.0 m/s dist= 833.7 m risk=True
-[331] state=local_avoidance  speed= 10.0 m/s dist= 823.7 m risk=True
-[332] state=local_avoidance  speed= 10.0 m/s dist= 813.7 m risk=True
-[333] state=local_avoidance  speed= 10.0 m/s dist= 803.7 m risk=True
-[334] state=local_avoidance  speed= 45.0 m/s dist= 793.7 m risk=False
-[335] state=recovery         speed= 10.0 m/s dist= 796.1 m risk=True
-[336] state=local_avoidance  speed= 10.0 m/s dist= 786.1 m risk=True
-[337] state=local_avoidance  speed= 10.0 m/s dist= 776.1 m risk=True
-[338] state=local_avoidance  speed= 10.0 m/s dist= 766.1 m risk=True
-[339] state=local_avoidance  speed= 10.0 m/s dist= 756.1 m risk=True
-[340] state=local_avoidance  speed= 10.0 m/s dist= 746.1 m risk=True
-[341] state=local_avoidance  speed= 10.0 m/s dist= 736.1 m risk=True
-[342] state=local_avoidance  speed= 10.0 m/s dist= 726.1 m risk=True
-[343] state=local_avoidance  speed= 10.0 m/s dist= 716.1 m risk=True
-[344] state=local_avoidance  speed= 10.0 m/s dist= 706.1 m risk=True
-[345] state=local_avoidance  speed= 10.0 m/s dist= 696.1 m risk=True
-[346] state=local_avoidance  speed= 10.0 m/s dist= 686.1 m risk=True
-[347] state=local_avoidance  speed= 10.0 m/s dist= 676.1 m risk=True
-[348] state=local_avoidance  speed= 45.0 m/s dist= 666.1 m risk=False
-[349] state=recovery         speed= 10.0 m/s dist= 664.2 m risk=True
-[350] state=local_avoidance  speed= 10.0 m/s dist= 654.2 m risk=True
-[351] state=local_avoidance  speed= 10.0 m/s dist= 644.2 m risk=True
-[352] state=local_avoidance  speed= 10.0 m/s dist= 634.2 m risk=True
-[353] state=local_avoidance  speed= 10.0 m/s dist= 624.2 m risk=True
-[354] state=local_avoidance  speed= 10.0 m/s dist= 614.2 m risk=True
-[355] state=local_avoidance  speed= 10.0 m/s dist= 604.2 m risk=True
-[356] state=local_avoidance  speed= 45.0 m/s dist= 594.2 m risk=False
-[357] state=recovery         speed= 10.0 m/s dist= 586.0 m risk=True
-[358] state=local_avoidance  speed= 10.0 m/s dist= 576.0 m risk=True
-[359] state=local_avoidance  speed= 10.0 m/s dist= 566.0 m risk=True
-[360] state=local_avoidance  speed= 10.0 m/s dist= 556.0 m risk=True
-[361] state=local_avoidance  speed= 22.7 m/s dist= 546.0 m risk=False
-[362] state=recovery         speed= 18.0 m/s dist= 531.3 m risk=False
-[363] state=normal           speed= 50.0 m/s dist= 514.1 m risk=False
-[364] state=normal           speed= 50.0 m/s dist= 464.1 m risk=False
-[365] state=normal           speed= 50.0 m/s dist= 414.1 m risk=False
-[366] state=normal           speed= 26.6 m/s dist= 364.1 m risk=False
-[367] state=recovery         speed= 50.0 m/s dist= 348.6 m risk=False
-[368] state=normal           speed= 50.0 m/s dist= 298.6 m risk=False
-[369] state=normal           speed= 50.0 m/s dist= 248.6 m risk=False
-[370] state=normal           speed= 50.0 m/s dist= 198.6 m risk=False
-[371] state=normal           speed= 50.0 m/s dist= 148.6 m risk=False
-[372] state=normal           speed= 50.0 m/s dist=  98.6 m risk=False
-[373] state=normal           speed= 48.6 m/s dist=  48.6 m risk=False
-[374] state=normal           speed= 31.8 m/s dist=  31.8 m risk=False
-[375] state=normal           speed= 31.8 m/s dist=  31.8 m risk=False
-[376] state=normal           speed= 31.7 m/s dist=  31.7 m risk=False
-[377] state=normal           speed= 31.6 m/s dist=  31.6 m risk=False
-[378] state=normal           speed= 31.5 m/s dist=  31.5 m risk=False
-[379] state=normal           speed= 31.5 m/s dist=  31.5 m risk=False
-[380] state=normal           speed= 31.4 m/s dist=  31.4 m risk=False
-[381] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
-[382] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
-[383] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
-[384] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
-[385] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[386] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[387] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[388] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[389] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[390] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[391] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[392] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[393] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[394] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[395] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[396] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[397] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[398] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[399] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[400] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[401] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[402] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
-[403] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
-[404] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
-[405] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
-[406] state=normal           speed= 31.4 m/s dist=  31.4 m risk=False
-[407] state=normal           speed= 31.5 m/s dist=  31.5 m risk=False
-[408] state=normal           speed= 31.5 m/s dist=  31.5 m risk=False
-[409] state=normal           speed= 31.6 m/s dist=  31.6 m risk=False
-[410] state=normal           speed= 31.6 m/s dist=  31.6 m risk=False
-[411] state=normal           speed= 31.3 m/s dist=  31.3 m risk=False
-[412] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
-[413] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
-[414] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[415] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
-[416] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
-[417] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[418] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
-[419] state=normal           speed= 30.0 m/s dist=  30.0 m risk=False
-[420] state=normal           speed= 23.9 m/s dist=  29.9 m risk=False
-[421] state=normal           speed= 35.8 m/s dist=  35.8 m risk=False
-[422] state=normal           speed= 23.8 m/s dist=  29.8 m risk=False
-[423] state=normal           speed= 35.7 m/s dist=  35.7 m risk=False
-[424] state=normal           speed= 23.7 m/s dist=  29.7 m risk=False
-[425] state=normal           speed= 35.6 m/s dist=  35.6 m risk=False
-[426] state=normal           speed= 23.7 m/s dist=  29.6 m risk=False
-[427] state=normal           speed= 35.6 m/s dist=  35.6 m risk=False
-[428] state=normal           speed= 23.7 m/s dist=  29.6 m risk=False
-[429] state=normal           speed= 35.6 m/s dist=  35.6 m risk=False
-[430] state=normal           speed= 23.8 m/s dist=  29.7 m risk=False
-[431] state=normal           speed= 35.7 m/s dist=  35.7 m risk=False
-[432] state=normal           speed= 23.9 m/s dist=  29.9 m risk=False
-[433] state=normal           speed= 35.9 m/s dist=  35.9 m risk=False
-[434] state=normal           speed= 30.1 m/s dist=  30.1 m risk=False
-[435] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
-[436] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
-[437] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
-[438] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
-[439] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
-[440] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
-[441] state=normal           speed= 31.2 m/s dist=  31.2 m risk=False
-[442] state=normal           speed= 31.4 m/s dist=  31.4 m risk=False
-[443] state=normal           speed= 31.6 m/s dist=  31.6 m risk=False
-[444] state=normal           speed= 31.9 m/s dist=  31.9 m risk=False
-[445] state=normal           speed= 32.1 m/s dist=  32.1 m risk=False
-[446] state=normal           speed= 32.4 m/s dist=  32.4 m risk=False
-[447] state=normal           speed= 20.0 m/s dist=   0.0 m risk=False
+[234] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[235] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
+[236] state=normal           speed= 30.2 m/s dist=  30.2 m risk=False
+[237] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[238] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[239] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[240] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[241] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[242] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[243] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[244] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[245] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[246] state=normal           speed= 10.0 m/s dist=  30.5 m risk=True
+[247] state=local_avoidance  speed= 18.0 m/s dist=2489.2 m risk=False
+[248] state=normal           speed= 50.0 m/s dist=2471.5 m risk=False
+[249] state=normal           speed= 10.0 m/s dist=2421.5 m risk=True
+[250] state=local_avoidance  speed= 18.0 m/s dist=2411.5 m risk=False
+[251] state=recovery         speed= 18.0 m/s dist=2397.1 m risk=False
+[252] state=normal           speed= 50.0 m/s dist=2379.8 m risk=False
+[253] state=normal           speed= 10.0 m/s dist=2329.8 m risk=True
+[254] state=local_avoidance  speed= 18.0 m/s dist=2319.8 m risk=False
+[255] state=recovery         speed= 18.0 m/s dist=2305.2 m risk=False
+[256] state=normal           speed= 50.0 m/s dist=2287.9 m risk=False
+[257] state=normal           speed= 10.0 m/s dist=2237.9 m risk=True
+[258] state=local_avoidance  speed= 18.0 m/s dist=2227.9 m risk=False
+[259] state=recovery         speed= 18.0 m/s dist=2213.4 m risk=False
+[260] state=normal           speed= 50.0 m/s dist=2196.0 m risk=False
+[261] state=normal           speed= 10.0 m/s dist=2146.0 m risk=True
+[262] state=local_avoidance  speed= 18.0 m/s dist=2136.0 m risk=False
+[263] state=recovery         speed= 18.0 m/s dist=2121.9 m risk=False
+[264] state=normal           speed= 50.0 m/s dist=2104.7 m risk=False
+[265] state=normal           speed= 10.0 m/s dist=2054.7 m risk=True
+[266] state=local_avoidance  speed= 18.0 m/s dist=2044.7 m risk=False
+[267] state=recovery         speed= 18.0 m/s dist=2030.9 m risk=False
+[268] state=normal           speed= 50.0 m/s dist=2013.7 m risk=False
+[269] state=normal           speed= 10.0 m/s dist=1963.7 m risk=True
+[270] state=local_avoidance  speed= 18.0 m/s dist=1953.7 m risk=False
+[271] state=recovery         speed= 18.0 m/s dist=1938.6 m risk=False
+[272] state=normal           speed= 50.0 m/s dist=1921.0 m risk=False
+[273] state=normal           speed= 10.0 m/s dist=1871.0 m risk=True
+[274] state=local_avoidance  speed= 18.0 m/s dist=1861.0 m risk=False
+[275] state=recovery         speed= 18.0 m/s dist=1844.5 m risk=False
+[276] state=normal           speed= 10.0 m/s dist=1826.6 m risk=True
+[277] state=local_avoidance  speed= 18.0 m/s dist=1816.6 m risk=False
+[278] state=normal           speed= 10.0 m/s dist=1798.7 m risk=True
+[279] state=local_avoidance  speed= 18.0 m/s dist=1788.7 m risk=False
+[280] state=normal           speed= 10.0 m/s dist=1770.8 m risk=True
+[281] state=local_avoidance  speed= 18.0 m/s dist=1760.8 m risk=False
+[282] state=normal           speed= 10.0 m/s dist=1742.8 m risk=True
+[283] state=local_avoidance  speed= 18.0 m/s dist=1732.8 m risk=False
+[284] state=normal           speed= 10.0 m/s dist=1714.8 m risk=True
+[285] state=local_avoidance  speed= 18.0 m/s dist=1704.8 m risk=False
+[286] state=normal           speed= 10.0 m/s dist=1686.8 m risk=True
+[287] state=local_avoidance  speed= 18.0 m/s dist=1676.8 m risk=False
+[288] state=normal           speed= 10.0 m/s dist=1658.9 m risk=True
+[289] state=local_avoidance  speed= 18.0 m/s dist=1648.9 m risk=False
+[290] state=normal           speed= 10.0 m/s dist=1631.0 m risk=True
+[291] state=local_avoidance  speed= 18.0 m/s dist=1621.0 m risk=False
+[292] state=normal           speed= 10.0 m/s dist=1603.1 m risk=True
+[293] state=local_avoidance  speed= 18.0 m/s dist=1593.1 m risk=False
+[294] state=normal           speed= 10.0 m/s dist=1575.3 m risk=True
+[295] state=local_avoidance  speed= 18.0 m/s dist=1565.3 m risk=False
+[296] state=normal           speed= 10.0 m/s dist=1547.5 m risk=True
+[297] state=local_avoidance  speed= 18.0 m/s dist=1537.5 m risk=False
+[298] state=normal           speed= 10.0 m/s dist=1519.9 m risk=True
+[299] state=local_avoidance  speed= 18.0 m/s dist=1509.9 m risk=False
+[300] state=normal           speed= 10.0 m/s dist=1492.4 m risk=True
+[301] state=local_avoidance  speed= 18.0 m/s dist=1482.4 m risk=False
+[302] state=normal           speed= 10.0 m/s dist=1465.0 m risk=True
+[303] state=local_avoidance  speed= 18.0 m/s dist=1455.0 m risk=False
+[304] state=normal           speed= 10.0 m/s dist=1437.8 m risk=True
+[305] state=local_avoidance  speed= 18.0 m/s dist=1427.8 m risk=False
+[306] state=normal           speed= 10.0 m/s dist=1410.7 m risk=True
+[307] state=local_avoidance  speed= 18.0 m/s dist=1400.7 m risk=False
+[308] state=normal           speed= 10.0 m/s dist=1383.9 m risk=True
+[309] state=local_avoidance  speed= 18.0 m/s dist=1373.9 m risk=False
+[310] state=normal           speed= 10.0 m/s dist=1357.3 m risk=True
+[311] state=local_avoidance  speed= 18.0 m/s dist=1347.3 m risk=False
+[312] state=normal           speed= 10.0 m/s dist=1330.9 m risk=True
+[313] state=local_avoidance  speed= 18.0 m/s dist=1320.9 m risk=False
+[314] state=normal           speed= 10.0 m/s dist=1304.8 m risk=True
+[315] state=local_avoidance  speed= 18.0 m/s dist=1294.8 m risk=False
+[316] state=normal           speed= 10.0 m/s dist=1279.0 m risk=True
+[317] state=local_avoidance  speed= 18.0 m/s dist=1269.0 m risk=False
+[318] state=normal           speed= 10.0 m/s dist=1253.5 m risk=True
+[319] state=local_avoidance  speed= 10.0 m/s dist=1243.5 m risk=True
+[320] state=local_avoidance  speed= 10.0 m/s dist=1233.5 m risk=True
+[321] state=local_avoidance  speed= 10.0 m/s dist=1223.5 m risk=True
+[322] state=local_avoidance  speed= 10.0 m/s dist=1213.5 m risk=True
+[323] state=local_avoidance  speed= 10.0 m/s dist=1203.5 m risk=True
+[324] state=local_avoidance  speed= 10.0 m/s dist=1193.5 m risk=True
+[325] state=local_avoidance  speed= 10.0 m/s dist=1183.5 m risk=True
+[326] state=local_avoidance  speed= 10.0 m/s dist=1173.5 m risk=True
+[327] state=local_avoidance  speed= 10.0 m/s dist=1163.5 m risk=True
+[328] state=local_avoidance  speed= 10.0 m/s dist=1153.5 m risk=True
+[329] state=local_avoidance  speed= 10.0 m/s dist=1143.5 m risk=True
+[330] state=local_avoidance  speed= 10.0 m/s dist=1133.5 m risk=True
+[331] state=local_avoidance  speed= 10.0 m/s dist=1123.5 m risk=True
+[332] state=local_avoidance  speed= 10.0 m/s dist=1113.5 m risk=True
+[333] state=local_avoidance  speed= 10.0 m/s dist=1103.5 m risk=True
+[334] state=local_avoidance  speed= 10.0 m/s dist=1093.5 m risk=True
+[335] state=local_avoidance  speed= 10.0 m/s dist=1083.5 m risk=True
+[336] state=local_avoidance  speed= 10.0 m/s dist=1073.5 m risk=True
+[337] state=local_avoidance  speed= 10.0 m/s dist=1063.5 m risk=True
+[338] state=local_avoidance  speed= 10.0 m/s dist=1053.5 m risk=True
+[339] state=local_avoidance  speed= 10.0 m/s dist=1043.5 m risk=True
+[340] state=local_avoidance  speed= 10.0 m/s dist=1033.5 m risk=True
+[341] state=local_avoidance  speed= 10.0 m/s dist=1023.5 m risk=True
+[342] state=local_avoidance  speed= 10.0 m/s dist=1013.5 m risk=True
+[343] state=local_avoidance  speed= 10.0 m/s dist=1003.5 m risk=True
+[344] state=local_avoidance  speed= 10.0 m/s dist= 993.5 m risk=True
+[345] state=local_avoidance  speed= 10.0 m/s dist= 983.5 m risk=True
+[346] state=local_avoidance  speed= 10.0 m/s dist= 973.5 m risk=True
+[347] state=local_avoidance  speed= 10.0 m/s dist= 963.5 m risk=True
+[348] state=local_avoidance  speed= 10.0 m/s dist= 953.5 m risk=True
+[349] state=local_avoidance  speed= 10.0 m/s dist= 943.5 m risk=True
+[350] state=local_avoidance  speed= 10.0 m/s dist= 933.5 m risk=True
+[351] state=local_avoidance  speed= 10.0 m/s dist= 923.5 m risk=True
+[352] state=local_avoidance  speed= 10.0 m/s dist= 913.5 m risk=True
+[353] state=local_avoidance  speed= 10.0 m/s dist= 903.5 m risk=True
+[354] state=local_avoidance  speed= 10.0 m/s dist= 893.5 m risk=True
+[355] state=local_avoidance  speed= 10.0 m/s dist= 883.5 m risk=True
+[356] state=local_avoidance  speed= 10.0 m/s dist= 873.5 m risk=True
+[357] state=local_avoidance  speed= 10.0 m/s dist= 863.5 m risk=True
+[358] state=local_avoidance  speed= 10.0 m/s dist= 853.5 m risk=True
+[359] state=local_avoidance  speed= 10.0 m/s dist= 843.5 m risk=True
+[360] state=local_avoidance  speed= 10.0 m/s dist= 833.5 m risk=True
+[361] state=local_avoidance  speed= 10.0 m/s dist= 823.5 m risk=True
+[362] state=local_avoidance  speed= 10.0 m/s dist= 813.5 m risk=True
+[363] state=local_avoidance  speed= 10.0 m/s dist= 803.5 m risk=True
+[364] state=local_avoidance  speed= 10.0 m/s dist= 793.5 m risk=True
+[365] state=local_avoidance  speed= 10.0 m/s dist= 783.5 m risk=True
+[366] state=local_avoidance  speed= 10.0 m/s dist= 773.5 m risk=True
+[367] state=local_avoidance  speed= 10.0 m/s dist= 763.5 m risk=True
+[368] state=local_avoidance  speed= 10.0 m/s dist= 753.5 m risk=True
+[369] state=local_avoidance  speed= 10.0 m/s dist= 743.5 m risk=True
+[370] state=local_avoidance  speed= 10.0 m/s dist= 733.5 m risk=True
+[371] state=local_avoidance  speed= 10.0 m/s dist= 723.5 m risk=True
+[372] state=local_avoidance  speed= 10.0 m/s dist= 713.5 m risk=True
+[373] state=local_avoidance  speed= 10.0 m/s dist= 703.5 m risk=True
+[374] state=local_avoidance  speed= 10.0 m/s dist= 693.5 m risk=True
+[375] state=local_avoidance  speed= 10.0 m/s dist= 683.5 m risk=True
+[376] state=local_avoidance  speed= 10.0 m/s dist= 673.5 m risk=True
+[377] state=local_avoidance  speed= 10.0 m/s dist= 663.5 m risk=True
+[378] state=local_avoidance  speed= 10.0 m/s dist= 653.5 m risk=True
+[379] state=local_avoidance  speed= 10.0 m/s dist= 643.5 m risk=True
+[380] state=local_avoidance  speed= 10.0 m/s dist= 633.5 m risk=True
+[381] state=local_avoidance  speed= 10.0 m/s dist= 623.5 m risk=True
+[382] state=local_avoidance  speed= 10.0 m/s dist= 613.5 m risk=True
+[383] state=local_avoidance  speed= 10.0 m/s dist= 603.5 m risk=True
+[384] state=local_avoidance  speed= 10.0 m/s dist= 593.5 m risk=True
+[385] state=local_avoidance  speed= 10.0 m/s dist= 583.5 m risk=True
+[386] state=local_avoidance  speed= 10.0 m/s dist= 573.5 m risk=True
+[387] state=local_avoidance  speed= 10.0 m/s dist= 563.5 m risk=True
+[388] state=local_avoidance  speed= 10.0 m/s dist= 553.5 m risk=True
+[389] state=local_avoidance  speed= 10.0 m/s dist= 543.5 m risk=True
+[390] state=local_avoidance  speed= 10.0 m/s dist= 533.5 m risk=True
+[391] state=local_avoidance  speed= 10.0 m/s dist= 523.5 m risk=True
+[392] state=local_avoidance  speed= 10.0 m/s dist= 513.5 m risk=True
+[393] state=local_avoidance  speed= 10.0 m/s dist= 503.5 m risk=True
+[394] state=local_avoidance  speed= 10.0 m/s dist= 493.5 m risk=True
+[395] state=local_avoidance  speed= 10.0 m/s dist= 483.5 m risk=True
+[396] state=local_avoidance  speed= 10.0 m/s dist= 473.6 m risk=True
+[397] state=local_avoidance  speed= 10.0 m/s dist= 463.6 m risk=True
+[398] state=local_avoidance  speed= 10.0 m/s dist= 453.6 m risk=True
+[399] state=local_avoidance  speed= 10.0 m/s dist= 443.6 m risk=True
+[400] state=local_avoidance  speed= 10.0 m/s dist= 433.6 m risk=True
+[401] state=local_avoidance  speed= 10.0 m/s dist= 423.6 m risk=True
+[402] state=local_avoidance  speed= 10.0 m/s dist= 413.6 m risk=True
+[403] state=local_avoidance  speed= 10.0 m/s dist= 403.6 m risk=True
+[404] state=local_avoidance  speed= 10.0 m/s dist= 393.6 m risk=True
+[405] state=local_avoidance  speed= 10.0 m/s dist= 383.6 m risk=True
+[406] state=local_avoidance  speed= 10.0 m/s dist= 373.6 m risk=True
+[407] state=local_avoidance  speed= 10.0 m/s dist= 363.6 m risk=True
+[408] state=local_avoidance  speed= 10.0 m/s dist= 353.6 m risk=True
+[409] state=local_avoidance  speed= 10.0 m/s dist= 343.6 m risk=True
+[410] state=local_avoidance  speed= 10.0 m/s dist= 333.6 m risk=True
+[411] state=local_avoidance  speed= 10.0 m/s dist= 323.6 m risk=True
+[412] state=local_avoidance  speed= 10.0 m/s dist= 313.6 m risk=True
+[413] state=local_avoidance  speed= 10.0 m/s dist= 303.6 m risk=True
+[414] state=local_avoidance  speed= 10.0 m/s dist= 293.6 m risk=True
+[415] state=local_avoidance  speed= 10.0 m/s dist= 283.6 m risk=True
+[416] state=local_avoidance  speed= 10.0 m/s dist= 273.6 m risk=True
+[417] state=local_avoidance  speed= 10.0 m/s dist= 263.6 m risk=True
+[418] state=local_avoidance  speed= 10.0 m/s dist= 253.6 m risk=True
+[419] state=local_avoidance  speed= 10.0 m/s dist= 243.6 m risk=True
+[420] state=local_avoidance  speed= 10.0 m/s dist= 233.6 m risk=True
+[421] state=local_avoidance  speed= 10.0 m/s dist= 223.6 m risk=True
+[422] state=local_avoidance  speed= 10.0 m/s dist= 213.6 m risk=True
+[423] state=local_avoidance  speed= 10.0 m/s dist= 203.6 m risk=True
+[424] state=local_avoidance  speed= 10.0 m/s dist= 193.6 m risk=True
+[425] state=local_avoidance  speed= 10.0 m/s dist= 183.6 m risk=True
+[426] state=local_avoidance  speed= 10.0 m/s dist= 173.6 m risk=True
+[427] state=local_avoidance  speed= 10.0 m/s dist= 163.6 m risk=True
+[428] state=local_avoidance  speed= 10.0 m/s dist= 153.6 m risk=True
+[429] state=local_avoidance  speed= 10.0 m/s dist= 143.6 m risk=True
+[430] state=local_avoidance  speed= 10.0 m/s dist= 133.6 m risk=True
+[431] state=local_avoidance  speed= 10.0 m/s dist= 123.6 m risk=True
+[432] state=local_avoidance  speed= 10.0 m/s dist= 113.6 m risk=True
+[433] state=local_avoidance  speed= 10.0 m/s dist= 103.6 m risk=True
+[434] state=local_avoidance  speed= 10.0 m/s dist=  93.7 m risk=True
+[435] state=local_avoidance  speed= 10.0 m/s dist=  83.7 m risk=True
+[436] state=local_avoidance  speed= 10.0 m/s dist=  73.7 m risk=True
+[437] state=local_avoidance  speed= 10.0 m/s dist=  63.7 m risk=True
+[438] state=local_avoidance  speed= 10.0 m/s dist=  53.8 m risk=True
+[439] state=local_avoidance  speed= 10.0 m/s dist=  43.8 m risk=True
+[440] state=local_avoidance  speed= 10.0 m/s dist=  33.9 m risk=True
+[441] state=local_avoidance  speed= 10.0 m/s dist=  24.0 m risk=True
+[442] state=local_avoidance  speed= 10.0 m/s dist=  14.4 m risk=True
+[443] state=local_avoidance  speed= 10.0 m/s dist=  34.1 m risk=True
+[444] state=local_avoidance  speed= 10.0 m/s dist=  24.2 m risk=True
+[445] state=local_avoidance  speed= 10.0 m/s dist=  14.3 m risk=True
+[446] state=local_avoidance  speed= 10.0 m/s dist=  34.9 m risk=True
+[447] state=local_avoidance  speed= 10.0 m/s dist=  24.9 m risk=True
+[448] state=local_avoidance  speed= 10.0 m/s dist=  14.9 m risk=True
+[449] state=local_avoidance  speed= 10.0 m/s dist=  35.8 m risk=True
+[450] state=local_avoidance  speed= 10.0 m/s dist=  25.8 m risk=True
+[451] state=local_avoidance  speed= 10.0 m/s dist=  15.8 m risk=True
+[452] state=local_avoidance  speed= 10.0 m/s dist=  36.7 m risk=True
+[453] state=local_avoidance  speed= 10.0 m/s dist=  26.7 m risk=True
+[454] state=local_avoidance  speed= 10.0 m/s dist=  16.7 m risk=True
+[455] state=local_avoidance  speed= 10.0 m/s dist=  37.5 m risk=True
+[456] state=local_avoidance  speed= 10.0 m/s dist=  27.5 m risk=True
+[457] state=local_avoidance  speed= 10.0 m/s dist=  17.5 m risk=True
+[458] state=local_avoidance  speed= 10.0 m/s dist=  38.4 m risk=True
+[459] state=local_avoidance  speed= 10.0 m/s dist=  28.4 m risk=True
+[460] state=local_avoidance  speed= 10.0 m/s dist=  18.4 m risk=True
+[461] state=local_avoidance  speed= 10.0 m/s dist=  39.2 m risk=True
+[462] state=local_avoidance  speed= 10.0 m/s dist=  29.2 m risk=True
+[463] state=local_avoidance  speed= 10.0 m/s dist=  19.2 m risk=True
+[464] state=local_avoidance  speed= 18.0 m/s dist=  39.9 m risk=False
+[465] state=normal           speed= 20.0 m/s dist=  21.9 m risk=False
+[466] state=normal           speed= 32.7 m/s dist=  32.7 m risk=False
+[467] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[468] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[469] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[470] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[471] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[472] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[473] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[474] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[475] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[476] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[477] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[478] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[479] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[480] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[481] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[482] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[483] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[484] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[485] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[486] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[487] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[488] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[489] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[490] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[491] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[492] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[493] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[494] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[495] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[496] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[497] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[498] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[499] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[500] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[501] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[502] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[503] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[504] state=normal           speed= 30.3 m/s dist=  30.3 m risk=False
+[505] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[506] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[507] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[508] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[509] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[510] state=normal           speed= 30.4 m/s dist=  30.4 m risk=False
+[511] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[512] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[513] state=normal           speed= 30.5 m/s dist=  30.5 m risk=False
+[514] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[515] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[516] state=normal           speed= 30.6 m/s dist=  30.6 m risk=False
+[517] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[518] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[519] state=normal           speed= 30.7 m/s dist=  30.7 m risk=False
+[520] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[521] state=normal           speed= 30.8 m/s dist=  30.8 m risk=False
+[522] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
+[523] state=normal           speed= 30.9 m/s dist=  30.9 m risk=False
+[524] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
+[525] state=normal           speed= 31.0 m/s dist=  31.0 m risk=False
+[526] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
+[527] state=normal           speed= 31.1 m/s dist=  31.1 m risk=False
+[528] state=normal           speed= 20.0 m/s dist=   0.0 m risk=False

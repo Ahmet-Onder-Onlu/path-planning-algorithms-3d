@@ -32,9 +32,38 @@ def _load_path(path_file: Path) -> List[np.ndarray]:
     return [np.asarray(p[:3], dtype=float) for p in pts]
 
 
-def _build_obstacle_boxes(obstacles: Sequence[Sequence[float]]) -> List[Tuple[float, ...]]:
+def _load_static_obstacles(cfg: Dict[str, Any]) -> List[Any]:
+    base = list(cfg.get("obstacles") or [])
+    hazard_cfg = cfg.get("hazard_fetch", {}) or {}
+    cache_path = hazard_cfg.get("cache_file")
+    if cache_path:
+        hazard_file = Path(cache_path)
+        if hazard_file.is_file():
+            try:
+                hazard_data = json.loads(hazard_file.read_text(encoding="utf-8"))
+                if isinstance(hazard_data, dict):
+                    base.append(hazard_data)
+                elif isinstance(hazard_data, list):
+                    base.extend(hazard_data)
+            except Exception as exc:
+                print(f"[warn] Hazard cache {hazard_file} okunamadi: {exc}")
+    return base
+
+
+def _build_obstacle_boxes(obstacles: Sequence[Any]) -> List[Tuple[float, ...]]:
     boxes: List[Tuple[float, ...]] = []
     for obs in obstacles or []:
+        if isinstance(obs, dict) and obs.get("type") == "polygon":
+            verts = np.asarray(obs.get("vertices", []), dtype=float)
+            if verts.size >= 6:
+                xmin = float(np.min(verts[:, 0]))
+                xmax = float(np.max(verts[:, 0]))
+                ymin = float(np.min(verts[:, 1]))
+                ymax = float(np.max(verts[:, 1]))
+                zmin = float(obs.get("z_min", 0.0))
+                zmax = float(obs.get("z_max", zmin + 100.0))
+                boxes.append((xmin, ymin, zmin, xmax, ymax, zmax))
+            continue
         arr = np.asarray(obs, dtype=float).reshape(-1)
         if arr.size >= 6:
             boxes.append(tuple(arr[:6]))
@@ -51,8 +80,41 @@ def _build_obstacle_boxes(obstacles: Sequence[Sequence[float]]) -> List[Tuple[fl
     return boxes
 
 
-def _draw_obstacles(ax, obstacles: Sequence[Sequence[float]], color: str = "#90caf9") -> None:
+def _draw_obstacles(ax, obstacles: Sequence[Any], color: str = "#90caf9") -> None:
     for obs in obstacles or []:
+        if isinstance(obs, dict) and obs.get("type") == "polygon":
+            verts = np.asarray(obs.get("vertices", []), dtype=float)
+            if verts.ndim == 2 and verts.shape[0] >= 3:
+                zmin = float(obs.get("z_min", 0.0))
+                zmax = float(obs.get("z_max", zmin + 100.0))
+                closed = np.vstack([verts, verts[0]])
+                edge_color = "#c62828"
+                ax.plot(
+                    closed[:, 0],
+                    closed[:, 1],
+                    np.full(len(closed), zmin),
+                    color=edge_color,
+                    linewidth=1.6,
+                    alpha=0.85,
+                )
+                ax.plot(
+                    closed[:, 0],
+                    closed[:, 1],
+                    np.full(len(closed), zmax),
+                    color=edge_color,
+                    linewidth=1.2,
+                    alpha=0.55,
+                )
+                for i in range(verts.shape[0]):
+                    ax.plot(
+                        [verts[i, 0], verts[i, 0]],
+                        [verts[i, 1], verts[i, 1]],
+                        [zmin, zmax],
+                        color=edge_color,
+                        linewidth=1.2,
+                        alpha=0.55,
+                    )
+            continue
         arr = np.asarray(obs, dtype=float).reshape(-1)
         if arr.size >= 6:
             xmin, ymin, zmin, xmax, ymax, zmax = arr[:6]
@@ -352,6 +414,7 @@ def main() -> None:
     args = parser.parse_args()
 
     static_cfg = _load_json(Path(args.static_params))
+    all_obstacles = _load_static_obstacles(static_cfg)
     global_path = _load_path(Path(args.global_path))
 
     pipeline = IntegratedUAVNavigationPipeline(
@@ -364,7 +427,7 @@ def main() -> None:
     executed, states, records, metrics = _run_simulation(
         pipeline,
         global_path,
-        static_cfg.get("obstacles", []),
+        all_obstacles,
         float(args.dt),
         int(args.steps),
         float(args.speed),
@@ -375,6 +438,7 @@ def main() -> None:
         raise RuntimeError("Simulation did not advance - check inputs.")
 
     bounds = static_cfg.get("map_bounds") or [[0, 10000], [0, 10000], [0, 5000]]
+    png_path = Path(args.png_out)
     _plot_escape(
         bounds,
         np.asarray(static_cfg.get("start", global_path[0]), dtype=float),
@@ -382,25 +446,32 @@ def main() -> None:
         global_path,
         executed,
         states,
-        static_cfg.get("obstacles", []),
+        all_obstacles,
         dyn_cfg,
-        Path(args.png_out),
+        png_path,
     )
 
     # Persist execution path + log files
-    Path(args.path_out).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.path_out).write_text(
+    path_out = Path(args.path_out)
+    path_out.parent.mkdir(parents=True, exist_ok=True)
+    path_out.write_text(
         json.dumps({"executed_path": [p.tolist() for p in executed], "states": states, "metrics": metrics}, indent=2),
         encoding="utf-8",
     )
-    _write_step_log(Path(args.log_out), records)
+    log_path = Path(args.log_out)
+    _write_step_log(log_path, records)
 
     origin_lat = static_cfg.get("origin_lat")
     origin_lon = static_cfg.get("origin_lon")
     origin_alt = static_cfg.get("origin_alt", 0.0)
+    waypoints_written = False
     if origin_lat is not None and origin_lon is not None:
         geo_pts = path_to_geo_points(executed, origin_lat, origin_lon, origin_alt)
-        write_qgc_wpl(geo_pts, Path(args.waypoint_out))
+        waypoint_path = Path(args.waypoint_out)
+        write_qgc_wpl(geo_pts, waypoint_path)
+        waypoints_written = True
+    else:
+        waypoint_path = Path(args.waypoint_out)
 
     detection_txt = "Algilanmadi"
     if metrics.get("detection_index") is not None:
@@ -422,6 +493,15 @@ def main() -> None:
     _update_summary_log(Path("log.txt"), summary)
     print("Dinamik kacis simulasyonu tamamlandi.")
     print(summary)
+    status_txt = "BASARILI" if metrics.get("completed") else "BASARISIZ"
+    print(f"Kacis sonucu: {status_txt}")
+    print(f"PNG kaydedildi -> {png_path}")
+    print(f"Yol JSON kaydedildi -> {path_out}")
+    print(f"Dinamik log kaydedildi -> {log_path}")
+    if waypoints_written:
+        print(f"Waypoints kaydedildi -> {waypoint_path}")
+    else:
+        print("Waypoints olusturulamadi (origin bilgisi eksik).")
 
 
 if __name__ == "__main__":
