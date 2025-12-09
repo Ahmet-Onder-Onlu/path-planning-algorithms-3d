@@ -308,7 +308,15 @@ class IntegratedUAVNavigationPipeline:
                     'dwa_speed_samples': dwa_cfg.get('speed_samples', 3),
                     'dwa_yaw_samples': dwa_cfg.get('yaw_samples', 5),
                     'dwa_pitch_samples': dwa_cfg.get('pitch_samples', 3),
-                    'local_subtargets': [evasion_waypoint.tolist()],
+                    'dwa_density_radius': dwa_cfg.get('density_radius', 800.0),
+                    'dwa_heading_weight': dwa_cfg.get('heading_weight', 0.5),
+                    'dwa_clearance_weight': dwa_cfg.get('clearance_weight', 0.35),
+                    'dwa_velocity_weight': dwa_cfg.get('velocity_weight', 0.15),
+                    'dwa_clearance_norm': dwa_cfg.get('clearance_norm_m', dwa_cfg.get('clearance_norm', 1500.0)),
+                    'local_subtargets': [
+                        evasion_waypoint.tolist(),
+                        self.global_path[-1].tolist(),
+                    ],
                 }
                 best_path = plan_adaptive_dwa_path(
                     tuple(uav_position.tolist()),

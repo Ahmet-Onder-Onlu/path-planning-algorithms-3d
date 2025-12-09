@@ -41,7 +41,7 @@
   "local_avoidance": {
     "description": "Local escape planner selection. Choose 'apf' for CAPF or 'dwa' for Adaptive Dynamic Window.",
     "available_algorithms": ["apf", "dwa"],
-    "algorithm": "apf",
+    "algorithm": "both",
     "apf": {
       "description": "APF gains. k_att: attraction strength toward goal, k_rep: repulsion strength. influence_radius sets how far obstacle repulsion extends (m).",
       "k_att": 1.0,
@@ -50,25 +50,30 @@
     },
     "dwa": {
       "description": "Adaptive DWA search window. Rates in deg/s, dt bounds in seconds, horizon in seconds, samples control search resolution.",
-      "max_yaw_rate_deg": 25.0,
+      "max_yaw_rate_deg": 35.0,
       "max_pitch_rate_deg": 15.0,
-      "base_dt": 0.2,
-      "min_dt": 0.05,
-      "max_dt": 0.35,
-      "prediction_horizon": 4.0,
-      "speed_samples": 3,
-      "yaw_samples": 5,
-      "pitch_samples": 3
+      "base_dt": 0.18,
+      "min_dt": 0.08,
+      "max_dt": 0.32,
+      "prediction_horizon": 6.0,
+      "speed_samples": 5,
+      "yaw_samples": 11,
+      "pitch_samples": 5,
+      "density_radius": 900.0,
+      "clearance_norm_m": 2000.0,
+      "heading_weight": 0.55,
+      "clearance_weight": 0.3,
+      "velocity_weight": 0.15
     }
   },
   "dynamic": {
     "enabled": true,
     "detection_range_m": 2000.0,
-    "safety_radius_m": 700.0,
+    "safety_radius_m": 450.0,
     "tcpa_horizon_s": 75.0,
     "obstacle": {
-      "position_enu": [6514.0, 6185.0, 0.0],
-      "radius_m": 100.0,
+      "position_enu": [6525.0, 5702.0, 0.0],
+      "radius_m": 200.0,
       "height_m": 3100.0,
       "speed_mps": 0.0,
       "heading_deg": 0.0,

@@ -79,7 +79,13 @@ def _segment_hits_aabb(a, b, box):
     """
     a = np.asarray(a, dtype=float)[:3]
     b = np.asarray(b, dtype=float)[:3]
-    xmin, ymin, zmin, xmax, ymax, zmax = [float(v) for v in box]
+    try:
+        box_arr = np.asarray(box, dtype=float).reshape(-1)
+    except Exception:
+        return False
+    if box_arr.size < 6:
+        return False
+    xmin, ymin, zmin, xmax, ymax, zmax = [float(v) for v in box_arr[:6]]
     if xmin > xmax: xmin, xmax = xmax, xmin
     if ymin > ymax: ymin, ymax = ymax, ymin
     if zmin > zmax: zmin, zmax = zmax, zmin

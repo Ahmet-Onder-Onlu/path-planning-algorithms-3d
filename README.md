@@ -13,6 +13,7 @@ Bu döküman, depodaki tüm planlama bileşenlerini tek noktada toplar. Global r
 - **CAPF (Charged Artificial Potential Field)**: `examples/recovery_config.json` içindeki `local_avoidance.algorithm = "apf"` ayarını kullanır. Dinamik engel algılanınca çekici/itici kuvvetlerle güvenli sapma üretir.
 - **Adaptive DWA**: Alternatif olarak `local_avoidance.algorithm = "adaptive_dwa"` seçilerek hız/pitch/yaw örnekleriyle kuadratik optimizasyon yapılır.
 - **Tek tuşla seçim**: `local_avoidance.algorithm` anahtarını `"apf"` veya `"dwa"` olarak değiştirmeniz yeterlidir. `available_algorithms` listesi geçerli seçenekleri hatırlatır.
+- **Karşılaştırma modu**: `local_avoidance.algorithm = "both"` ayarı `simulate_dynamic_escape.py` içinde APF ve DWA kaçışlarını art arda çalıştırır, çıktı dosyalarına `_apf` / `_dwa` ekler ve `log.txt` dosyasına lokal karşılaştırma tablosu yazar.
 - **APF parametreleri** (`local_avoidance.apf`):
   - `k_att`: Hedefe çekici kuvvetin kazancı. Büyük değer hızlı toparlama, çok yüksek değer ise salınım yapabilir.
   - `k_rep`: Engellerden itici kuvvet. Artırmak daha agresif kaçış, fakat gereksiz manevralar doğurabilir.
@@ -22,6 +23,9 @@ Bu döküman, depodaki tüm planlama bileşenlerini tek noktada toplar. Global r
   - `base_dt`, `min_dt`, `max_dt`: Simülasyon adım süreleri (s); daha küçük değerler hassasiyet sağlar.
   - `prediction_horizon`: Kaç saniyelik ileri simülasyon yapılacağı.
   - `speed_samples`, `yaw_samples`, `pitch_samples`: Hız ve açı örnek sayıları; arttıkça daha iyi çözüm ama daha fazla hesaplama.
+  - `density_radius`: Dinamik zaman adımı için çevrede kaç engel sayılacağını belirler (m).
+  - `clearance_norm_m`: Mesafe skorunun 1.0 olacağı güvenli açıklık (m).
+  - `heading_weight`, `clearance_weight`, `velocity_weight`: Line-of-sight tabanlı skor fonksiyonundaki üç katsayı. Toplamları göreli önemi belirler.
 
 ### 1.3 Back-To-Global (Hierarchical L1 + PPF)
 - **L1 Navigation Controller**: `recovery_behavior.priority = "L1"` ile aktif. Lokal kaçıştan sonra global yola pürüzsüz dönüş sağlar.

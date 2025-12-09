@@ -18,7 +18,6 @@ import math
 import numpy as np
 
 from path_planner.utils import euclid, heading_xy, angle_diff
-from path_planner.graphs.prm import segment_in_obstacle
 from path_planner.no_fly_zones.geometry import obstacle_bounds, obstacle_center
 
 
@@ -40,6 +39,47 @@ def _obstacle_clearance(pt: np.ndarray, obstacles) -> float:
     return best
 
 
+def _segment_hits_box(a: np.ndarray, b: np.ndarray, box) -> bool:
+    try:
+        arr = np.asarray(box, dtype=float).reshape(-1)
+    except Exception:
+        return True
+    if arr.size < 6:
+        return True
+    xmin, ymin, zmin, xmax, ymax, zmax = arr[:6]
+    if xmin > xmax:
+        xmin, xmax = xmax, xmin
+    if ymin > ymax:
+        ymin, ymax = ymax, ymin
+    if zmin > zmax:
+        zmin, zmax = zmax, zmin
+    ax, ay, az = map(float, a[:3])
+    bx, by, bz = map(float, b[:3])
+    dx = bx - ax
+    dy = by - ay
+    dz = bz - az
+    tmin, tmax = 0.0, 1.0
+    for origin, delta, qmin, qmax in (
+        (ax, dx, xmin, xmax),
+        (ay, dy, ymin, ymax),
+        (az, dz, zmin, zmax),
+    ):
+        if abs(delta) < 1e-9:
+            if origin < qmin or origin > qmax:
+                return False
+            continue
+        inv = 1.0 / delta
+        t1 = (qmin - origin) * inv
+        t2 = (qmax - origin) * inv
+        if t1 > t2:
+            t1, t2 = t2, t1
+        tmin = max(tmin, t1)
+        tmax = min(tmax, t2)
+        if tmin > tmax:
+            return False
+    return True
+
+
 def _simulate_primitive(
     start_pos: np.ndarray,
     yaw: float,
@@ -57,6 +97,7 @@ def _simulate_primitive(
     pitch = 0.0
     elapsed = 0.0
     collision_penalty = 0.0
+    min_clearance = _obstacle_clearance(pos, obstacles)
     while elapsed < horizon:
         heading += yaw_rate * dt
         pitch += pitch_rate * dt
@@ -67,11 +108,15 @@ def _simulate_primitive(
         pos[0] = float(min(max(pos[0], bounds[0][0]), bounds[0][1]))
         pos[1] = float(min(max(pos[1], bounds[1][0]), bounds[1][1]))
         pos[2] = float(min(max(pos[2], bounds[2][0]), bounds[2][1]))
-        if segment_in_obstacle(np.array(pts[-1]), pos, obstacles):
-            collision_penalty += 1.0
+        prev = np.array(pts[-1], dtype=float)
+        for obs in obstacles or []:
+            if _segment_hits_box(prev, pos, obs):
+                collision_penalty += 1.0
+                break
         pts.append(tuple(pos))
+        min_clearance = min(min_clearance, _obstacle_clearance(pos, obstacles))
         elapsed += dt
-    return pts, collision_penalty
+    return pts, collision_penalty, min_clearance, heading, pitch
 
 
 def plan_adaptive_dwa_path(
@@ -97,6 +142,11 @@ def plan_adaptive_dwa_path(
     dt_min = float(params.get("dwa_min_dt", 0.05))
     dt_max = float(params.get("dwa_max_dt", 0.35))
     horizon = float(params.get("dwa_prediction_horizon", 4.0))
+    density_radius = float(params.get("dwa_density_radius", 800.0))
+    heading_weight = float(params.get("dwa_heading_weight", 0.5))
+    clearance_weight = float(params.get("dwa_clearance_weight", 0.35))
+    velocity_weight = float(params.get("dwa_velocity_weight", 0.15))
+    clearance_norm = max(1.0, float(params.get("dwa_clearance_norm", 1500.0)))
 
     v_samples = np.linspace(speed_min, speed_max, num=int(params.get("dwa_speed_samples", 3)))
     yaw_samples = np.linspace(-yaw_rate_max, yaw_rate_max, num=int(params.get("dwa_yaw_samples", 5)))
@@ -104,41 +154,47 @@ def plan_adaptive_dwa_path(
 
     best_score = -float("inf")
     best_path: Optional[List[Tuple[float, float, float]]] = None
+    base_clearance = _obstacle_clearance(start_np, obstacles)
+    density = sum(
+        1
+        for obs in obstacles or []
+        if euclid(start_np, _approx_center(obs)) <= density_radius
+    )
+    total_weight = max(heading_weight + clearance_weight + velocity_weight, 1e-6)
 
     for v in v_samples:
         for w in yaw_samples:
             for p_rate in pitch_samples:
-                clearance = _obstacle_clearance(start_np, obstacles)
-                density = sum(
-                    1
-                    for obs in obstacles or []
-                    if euclid(start_np, _approx_center(obs)) <= float(params.get("dwa_density_radius", 800.0))
-                )
-                dt_dynamic = dt_base * (1.0 + 0.3 * max(0.0, min(3.0, clearance / 800.0 - 1.0))) / (1.0 + 0.1 * density)
+                turn_gain = 1.0 + 0.5 * max(abs(w) / (yaw_rate_max + 1e-6), abs(p_rate) / (pitch_rate_max + 1e-6))
+                clearance_term = base_clearance if math.isfinite(base_clearance) else clearance_norm
+                dt_dynamic = dt_base * (1.0 + 0.3 * max(0.0, min(3.0, clearance_term / clearance_norm - 1.0)))
+                dt_dynamic = dt_dynamic / (1.0 + 0.1 * density + 0.25 * turn_gain)
                 dt_dynamic = max(dt_min, min(dt_max, dt_dynamic))
-                pts, penalty = _simulate_primitive(start_np, yaw, v, w, p_rate, dt_dynamic, horizon, bounds, obstacles)
+                pts, penalty, traj_clearance, final_heading, _ = _simulate_primitive(
+                    start_np, yaw, v, w, p_rate, dt_dynamic, horizon, bounds, obstacles
+                )
                 if penalty > 0:
                     continue
 
                 end = np.array(pts[-1], dtype=float)
-                heading_err = angle_diff(heading_xy(start_np, primary_target), heading_xy(start_np, end))
-                heading_score = 1.0 - abs(heading_err) / math.pi
+                goal_heading = heading_xy(end, primary_target)
+                heading_err = angle_diff(goal_heading, final_heading)
+                heading_score = max(0.0, 1.0 - abs(heading_err) / math.pi)
+                traj_clear = traj_clearance if math.isfinite(traj_clearance) else clearance_norm
+                clearance_score = max(0.0, min(1.0, traj_clear / clearance_norm))
                 to_primary = float(np.linalg.norm(primary_target - end))
                 to_secondary = float(np.linalg.norm(secondary_target - end))
-                goal_score = -0.5 * to_primary - 0.2 * to_secondary
                 vel_score = (v - speed_min) / (speed_max - speed_min + 1e-6)
-                clear_score = min(clearance / 2000.0, 1.0)
-
-                w_heading = 0.4 + 0.4 * (1.0 - abs(heading_err) / math.pi)
-                w_clear = 0.3 + 0.1 * min(1.0, density / 3.0)
-                w_vel = 0.3 - 0.1 * min(1.0, density / 3.0)
-
+                vel_score = max(0.0, min(1.0, vel_score))
+                los_primary = 1.0 / (1.0 + to_primary)
+                los_secondary = 1.0 / (1.0 + to_secondary)
+                los_score = 0.5 * los_primary + 0.5 * los_secondary
                 score = (
-                    w_heading * heading_score
-                    + w_clear * clear_score
-                    + w_vel * vel_score
-                    + goal_score / max(1.0, horizon)
-                )
+                    heading_weight * heading_score
+                    + clearance_weight * clearance_score
+                    + velocity_weight * vel_score
+                ) / total_weight
+                score += 0.25 * los_score
                 if score > best_score:
                     best_score = score
                     best_path = pts

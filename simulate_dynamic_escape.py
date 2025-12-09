@@ -8,6 +8,8 @@ import json
 import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+import copy
+import time
 
 import matplotlib
 
@@ -30,6 +32,20 @@ def _load_path(path_file: Path) -> List[np.ndarray]:
     if not pts:
         raise ValueError(f"{path_file} does not contain 'points_enu/path'")
     return [np.asarray(p[:3], dtype=float) for p in pts]
+
+
+def _path_length(points: Sequence[np.ndarray]) -> float:
+    if not points or len(points) < 2:
+        return 0.0
+    arr = np.asarray(points, dtype=float)
+    diffs = np.diff(arr, axis=0)
+    return float(np.sum(np.linalg.norm(diffs, axis=1)))
+
+
+def _with_suffix(path: Path, suffix: str) -> Path:
+    if not suffix:
+        return path
+    return path.with_name(f"{path.stem}{suffix}{path.suffix}")
 
 
 def _load_static_obstacles(cfg: Dict[str, Any]) -> List[Any]:
@@ -263,13 +279,13 @@ def _write_step_log(log_path: Path, records: List[Dict[str, Any]]) -> None:
     log_path.write_text("\n".join(lines), encoding="utf-8")
 
 
-def _update_summary_log(summary_path: Path, section: str) -> None:
+def _update_summary_log(summary_path: Path, section: str, header: str = "Dinamik Engel Kacis Ozeti") -> None:
     existing = summary_path.read_text(encoding="utf-8") if summary_path.is_file() else ""
     lines = existing.splitlines()
     cleaned: List[str] = []
     skipping = False
     for line in lines:
-        if line.strip().startswith("Dinamik Engel Kacis Ozeti"):
+        if line.strip().startswith(header):
             skipping = True
             continue
         if skipping:
@@ -414,94 +430,143 @@ def main() -> None:
     args = parser.parse_args()
 
     static_cfg = _load_json(Path(args.static_params))
+    recovery_cfg = _load_json(Path(args.config))
     all_obstacles = _load_static_obstacles(static_cfg)
     global_path = _load_path(Path(args.global_path))
 
-    pipeline = IntegratedUAVNavigationPipeline(
-        global_path=global_path,
-        config_file=args.config,
-    )
-    dyn_cfg = pipeline.dynamic_cfg.get("obstacle", {}) if pipeline.dynamic_cfg else {}
-    rejoin_index = _compute_rejoin_index(global_path, dyn_cfg)
-
-    executed, states, records, metrics = _run_simulation(
-        pipeline,
-        global_path,
-        all_obstacles,
-        float(args.dt),
-        int(args.steps),
-        float(args.speed),
-        rejoin_index,
-    )
-
-    if not executed or len(executed) < 2:
-        raise RuntimeError("Simulation did not advance - check inputs.")
+    local_cfg = recovery_cfg.get("local_avoidance", {}) or {}
+    algo_selection = str(local_cfg.get("algorithm", "apf")).lower()
+    if algo_selection == "both":
+        algo_modes = ["apf", "dwa"]
+    elif algo_selection in ("apf", "dwa"):
+        algo_modes = [algo_selection]
+    else:
+        algo_modes = ["apf"]
 
     bounds = static_cfg.get("map_bounds") or [[0, 10000], [0, 10000], [0, 5000]]
-    png_path = Path(args.png_out)
-    _plot_escape(
-        bounds,
-        np.asarray(static_cfg.get("start", global_path[0]), dtype=float),
-        np.asarray(static_cfg.get("goal", global_path[-1]), dtype=float),
-        global_path,
-        executed,
-        states,
-        all_obstacles,
-        dyn_cfg,
-        png_path,
-    )
+    results_summary: List[Dict[str, Any]] = []
+    last_summary = None
 
-    # Persist execution path + log files
-    path_out = Path(args.path_out)
-    path_out.parent.mkdir(parents=True, exist_ok=True)
-    path_out.write_text(
-        json.dumps({"executed_path": [p.tolist() for p in executed], "states": states, "metrics": metrics}, indent=2),
-        encoding="utf-8",
-    )
-    log_path = Path(args.log_out)
-    _write_step_log(log_path, records)
+    for algo_choice in algo_modes:
+        overrides: Dict[str, Any] = {}
+        per_local = copy.deepcopy(local_cfg) if isinstance(local_cfg, dict) else {}
+        per_local["algorithm"] = algo_choice
+        overrides["local_avoidance"] = per_local
 
-    origin_lat = static_cfg.get("origin_lat")
-    origin_lon = static_cfg.get("origin_lon")
-    origin_alt = static_cfg.get("origin_alt", 0.0)
-    waypoints_written = False
-    if origin_lat is not None and origin_lon is not None:
-        geo_pts = path_to_geo_points(executed, origin_lat, origin_lon, origin_alt)
-        waypoint_path = Path(args.waypoint_out)
-        write_qgc_wpl(geo_pts, waypoint_path)
-        waypoints_written = True
-    else:
-        waypoint_path = Path(args.waypoint_out)
+        pipeline = IntegratedUAVNavigationPipeline(
+            global_path=global_path,
+            config_file=args.config,
+            config_overrides=overrides,
+        )
+        dyn_cfg = pipeline.dynamic_cfg.get("obstacle", {}) if pipeline.dynamic_cfg else {}
+        rejoin_index = _compute_rejoin_index(global_path, dyn_cfg)
 
-    detection_txt = "Algilanmadi"
-    if metrics.get("detection_index") is not None:
-        idx = metrics["detection_index"]
-        detection_txt = f"{idx * args.dt:.0f} s"
+        t_run0 = time.perf_counter()
+        executed, states, records, metrics = _run_simulation(
+            pipeline,
+            global_path,
+            all_obstacles,
+            float(args.dt),
+            int(args.steps),
+            float(args.speed),
+            rejoin_index,
+        )
+        runtime = time.perf_counter() - t_run0
 
-    summary = "\n".join(
-        [
-            "Dinamik Engel Kacis Ozeti:",
-            "  Lokal Algoritma : CAPF (APF)",
-            "  Geri Donus      : L1 Navigasyon",
-            f"  Engel Algilama  : {detection_txt}",
-            f"  Lokal Kacis Suresi : {metrics['local_duration_s']:.1f} s",
-            f"  L1 Geri Donus Suresi : {metrics['recovery_duration_s']:.1f} s",
-            f"  Maksimum Sapma : {metrics['max_track_error_m']:.1f} m",
-            f"  Gorev Tamamlandi mi? : {'Evet' if metrics.get('completed') else 'Hayir'}",
+        if not executed or len(executed) < 2:
+            raise RuntimeError(f"{algo_choice.upper()} simulasyonu ilerlemedi - girdileri kontrol edin.")
+
+        suffix = "" if len(algo_modes) == 1 else f"_{algo_choice}"
+        png_path = _with_suffix(Path(args.png_out), suffix)
+        _plot_escape(
+            bounds,
+            np.asarray(static_cfg.get("start", global_path[0]), dtype=float),
+            np.asarray(static_cfg.get("goal", global_path[-1]), dtype=float),
+            global_path,
+            executed,
+            states,
+            all_obstacles,
+            dyn_cfg,
+            png_path,
+        )
+
+        path_out = _with_suffix(Path(args.path_out), suffix)
+        path_out.parent.mkdir(parents=True, exist_ok=True)
+        path_out.write_text(
+            json.dumps({"executed_path": [p.tolist() for p in executed], "states": states, "metrics": metrics}, indent=2),
+            encoding="utf-8",
+        )
+        log_path = _with_suffix(Path(args.log_out), suffix)
+        _write_step_log(log_path, records)
+
+        origin_lat = static_cfg.get("origin_lat")
+        origin_lon = static_cfg.get("origin_lon")
+        origin_alt = static_cfg.get("origin_alt", 0.0)
+        waypoint_path = _with_suffix(Path(args.waypoint_out), suffix)
+        waypoints_written = False
+        if origin_lat is not None and origin_lon is not None:
+            geo_pts = path_to_geo_points(executed, origin_lat, origin_lon, origin_alt)
+            write_qgc_wpl(geo_pts, waypoint_path)
+            waypoints_written = True
+
+        detection_txt = "Algilanmadi"
+        if metrics.get("detection_index") is not None:
+            idx = metrics["detection_index"]
+            detection_txt = f"{idx * args.dt:.0f} s"
+
+        local_label = "CAPF (APF)" if pipeline.local_algo.startswith("apf") else "Adaptive DWA"
+        summary = "\n".join(
+            [
+                "Dinamik Engel Kacis Ozeti:",
+                f"  Lokal Algoritma : {local_label}",
+                "  Geri Donus      : L1 Navigasyon",
+                f"  Engel Algilama  : {detection_txt}",
+                f"  Lokal Kacis Suresi : {metrics['local_duration_s']:.1f} s",
+                f"  L1 Geri Donus Suresi : {metrics['recovery_duration_s']:.1f} s",
+                f"  Maksimum Sapma : {metrics['max_track_error_m']:.1f} m",
+                f"  Gorev Tamamlandi mi? : {'Evet' if metrics.get('completed') else 'Hayir'}",
+            ]
+        )
+        print(f"[{algo_choice.upper()}] Dinamik kacis simulasyonu tamamlandi.")
+        print(summary)
+        status_txt = "BASARILI" if metrics.get("completed") else "BASARISIZ"
+        print(f"Kacis sonucu: {status_txt}")
+        print(f"PNG kaydedildi -> {png_path}")
+        print(f"Yol JSON kaydedildi -> {path_out}")
+        print(f"Dinamik log kaydedildi -> {log_path}")
+        if waypoints_written:
+            print(f"Waypoints kaydedildi -> {waypoint_path}")
+        else:
+            print("Waypoints olusturulamadi (origin bilgisi eksik).")
+
+        results_summary.append(
+            {
+                "algo": algo_choice,
+                "label": local_label,
+                "runtime": runtime,
+                "path_length": _path_length(executed),
+                "metrics": metrics,
+            }
+        )
+        last_summary = summary
+
+    if results_summary and last_summary:
+        log_path = Path("log.txt")
+        _update_summary_log(log_path, last_summary)
+        comp_lines = [
+            "Lokal Algoritma Karsilastirmasi:",
+            "  Algoritma        | Sim Sure (s) | Yol Uzunlugu (m) | Lokal Sure (s) | Geri Donus (s) | Tamamlandi",
+            "  -----------------+--------------+------------------+----------------+----------------+-----------",
         ]
-    )
-    _update_summary_log(Path("log.txt"), summary)
-    print("Dinamik kacis simulasyonu tamamlandi.")
-    print(summary)
-    status_txt = "BASARILI" if metrics.get("completed") else "BASARISIZ"
-    print(f"Kacis sonucu: {status_txt}")
-    print(f"PNG kaydedildi -> {png_path}")
-    print(f"Yol JSON kaydedildi -> {path_out}")
-    print(f"Dinamik log kaydedildi -> {log_path}")
-    if waypoints_written:
-        print(f"Waypoints kaydedildi -> {waypoint_path}")
-    else:
-        print("Waypoints olusturulamadi (origin bilgisi eksik).")
+        for item in results_summary:
+            metrics = item["metrics"]
+            comp_lines.append(
+                f"  {item['label']:<16} | {item['runtime']:>12.3f} | {item['path_length']:>16.1f} | "
+                f"{metrics['local_duration_s']:>14.1f} | {metrics['recovery_duration_s']:>14.1f} | "
+                f"{'Evet' if metrics.get('completed') else 'Hayir':>9}"
+            )
+        comparison_section = "\n".join(comp_lines)
+        _update_summary_log(log_path, comparison_section, header="Lokal Algoritma Karsilastirmasi")
 
 
 if __name__ == "__main__":

@@ -82,13 +82,17 @@ class PPFRecoveryPlanner:
             
             # Project UAV position onto line segment
             segment = wp2 - wp1
-            segment_len = np.linalg.norm(segment)
+            segment_len = float(np.linalg.norm(segment))
             
             if segment_len < 1e-6:
                 continue
             
-            t = np.dot(uav_position - wp1, segment) / (segment_len ** 2)
-            t = np.clip(t, 0, 1)
+            numerator = float(np.dot(uav_position - wp1, segment))
+            t = numerator / (segment_len ** 2)
+            if t < 0.0:
+                t = 0.0
+            elif t > 1.0:
+                t = 1.0
             
             point_on_segment = wp1 + t * segment
             distance = np.linalg.norm(uav_position - point_on_segment)
