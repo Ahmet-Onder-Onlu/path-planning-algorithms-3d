@@ -1,0 +1,428 @@
+#!/usr/bin/env python3
+"""Offline dynamic obstacle escape simulation with CAPF + L1 recovery."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+from path_planner.integration_example import IntegratedUAVNavigationPipeline
+from path_planner.io.missionplanner import path_to_geo_points, write_qgc_wpl
+from path_planner.utils import bbox_from_cylinder
+
+
+def _load_json(path: Path) -> Dict[str, Any]:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _load_path(path_file: Path) -> List[np.ndarray]:
+    data = _load_json(path_file)
+    pts = data.get("points_enu") or data.get("path") or data.get("points")
+    if not pts:
+        raise ValueError(f"{path_file} does not contain 'points_enu/path'")
+    return [np.asarray(p[:3], dtype=float) for p in pts]
+
+
+def _build_obstacle_boxes(obstacles: Sequence[Sequence[float]]) -> List[Tuple[float, ...]]:
+    boxes: List[Tuple[float, ...]] = []
+    for obs in obstacles or []:
+        arr = np.asarray(obs, dtype=float).reshape(-1)
+        if arr.size >= 6:
+            boxes.append(tuple(arr[:6]))
+        elif arr.size >= 5:
+            ox, oy, oz0, radius, height = arr[:5]
+            boxes.append(
+                bbox_from_cylinder(
+                    np.array([ox, oy], dtype=float),
+                    float(radius),
+                    float(oz0),
+                    float(oz0 + height),
+                )
+            )
+    return boxes
+
+
+def _draw_obstacles(ax, obstacles: Sequence[Sequence[float]], color: str = "#90caf9") -> None:
+    for obs in obstacles or []:
+        arr = np.asarray(obs, dtype=float).reshape(-1)
+        if arr.size >= 6:
+            xmin, ymin, zmin, xmax, ymax, zmax = arr[:6]
+            xs = [xmin, xmax, xmax, xmin, xmin]
+            ys = [ymin, ymin, ymax, ymax, ymin]
+            ax.plot(xs, ys, [zmin] * 5, color=color, alpha=0.55, linewidth=1.2)
+            ax.plot(xs, ys, [zmax] * 5, color=color, alpha=0.35, linewidth=1.2)
+            for idx in range(4):
+                ax.plot(
+                    [xs[idx], xs[idx]],
+                    [ys[idx], ys[idx]],
+                    [zmin, zmax],
+                    color=color,
+                    alpha=0.35,
+                    linewidth=1.0,
+                )
+        elif arr.size >= 5:
+            ox, oy, oz0, radius, height = arr[:5]
+            theta = np.linspace(0, 2 * np.pi, 64)
+            cx = ox + radius * np.cos(theta)
+            cy = oy + radius * np.sin(theta)
+            ax.plot(cx, cy, np.full_like(cx, oz0), color=color, linewidth=1.2, alpha=0.6)
+            ax.plot(
+                cx,
+                cy,
+                np.full_like(cx, oz0 + height),
+                color=color,
+                linewidth=1.0,
+                alpha=0.35,
+            )
+            for ang in (0, np.pi / 2, np.pi, 3 * np.pi / 2):
+                ax.plot(
+                    [ox + radius * math.cos(ang)] * 2,
+                    [oy + radius * math.sin(ang)] * 2,
+                    [oz0, oz0 + height],
+                    color=color,
+                    alpha=0.35,
+                )
+
+
+def _draw_dynamic_cylinder(
+    ax, center_xy: Sequence[float], radius: float, z0: float, height: float, color: str = "#111111"
+) -> None:
+    theta = np.linspace(0, 2 * np.pi, 100)
+    cx = center_xy[0] + radius * np.cos(theta)
+    cy = center_xy[1] + radius * np.sin(theta)
+    ax.plot(cx, cy, np.full_like(cx, z0), color=color, linewidth=1.8, alpha=0.9, label="Dinamik Engel")
+    ax.plot(
+        cx,
+        cy,
+        np.full_like(cx, z0 + height),
+        color=color,
+        linewidth=1.2,
+        alpha=0.6,
+    )
+    for ang in (0, math.pi / 2, math.pi, 3 * math.pi / 2):
+        ex = center_xy[0] + radius * math.cos(ang)
+        ey = center_xy[1] + radius * math.sin(ang)
+        ax.plot([ex, ex], [ey, ey], [z0, z0 + height], color=color, linewidth=1.4, alpha=0.8)
+
+
+def _plot_segments(ax, executed: List[np.ndarray], states: List[str]) -> None:
+    if not executed:
+        return
+    exe = np.asarray(executed, dtype=float)
+    color_map = {
+        "normal": ("#1e88e5", "Global Takip"),
+        "local_avoidance": ("#d32f2f", "Lokal Kacis (CAPF)"),
+        "recovery": ("#2e7d32", "L1 Geri Donus"),
+    }
+    state_norm = [str(s or "").lower() for s in states]
+
+    def _draw_segment(key: str, color: str, label: str) -> None:
+        seg_pts: List[np.ndarray] = []
+        drawn = False
+        for idx, point in enumerate(exe):
+            active = key == state_norm[min(idx, len(state_norm) - 1)]
+            if active:
+                seg_pts.append(point)
+            elif len(seg_pts) >= 2:
+                seg = np.asarray(seg_pts)
+                ax.plot(seg[:, 0], seg[:, 1], seg[:, 2], color=color, linewidth=2.4, label=label if not drawn else "")
+                drawn = True
+                seg_pts = []
+        if len(seg_pts) >= 2:
+            seg = np.asarray(seg_pts)
+            ax.plot(seg[:, 0], seg[:, 1], seg[:, 2], color=color, linewidth=2.4, label=label if not drawn else "")
+
+    for key, (clr, lbl) in color_map.items():
+        _draw_segment(key, clr, lbl)
+
+
+def _plot_escape(
+    bounds,
+    start: np.ndarray,
+    goal: np.ndarray,
+    global_path: List[np.ndarray],
+    executed: List[np.ndarray],
+    states: List[str],
+    static_obstacles: Sequence[Sequence[float]],
+    dynamic_obs: Dict[str, Any],
+    png_path: Path,
+) -> None:
+    fig = plt.figure(figsize=(11, 8))
+    ax = fig.add_subplot(111, projection="3d")
+    ax.set_facecolor("#f7fbff")
+
+    if static_obstacles:
+        _draw_obstacles(ax, static_obstacles, color="#8db3d6")
+
+    if dynamic_obs:
+        center = dynamic_obs.get("position_enu", [0.0, 0.0, 0.0])
+        radius = float(dynamic_obs.get("radius_m", 300.0))
+        height = float(dynamic_obs.get("height_m", 3000.0))
+        _draw_dynamic_cylinder(ax, center[:2], radius, center[2], height)
+
+    g = np.asarray(global_path, dtype=float)
+    ax.plot(g[:, 0], g[:, 1], g[:, 2], linestyle=(0, (4, 2)), color="#424242", linewidth=2.0, label="Global Yol")
+    _plot_segments(ax, executed, states)
+
+    ax.scatter([start[0]], [start[1]], [start[2]], s=80, c="#00695c", marker="o", edgecolors="white", label="Baslangic")
+    ax.scatter([goal[0]], [goal[1]], [goal[2]], s=110, c="#6a1b9a", marker="s", edgecolors="white", label="Hedef")
+
+    ax.set_xlim(bounds[0])
+    ax.set_ylim(bounds[1])
+    ax.set_zlim(bounds[2])
+    ax.set_xlabel("Dogu (m)")
+    ax.set_ylabel("Kuzey (m)")
+    ax.set_zlabel("Yukseklik (m)")
+    ax.set_title("Global + Dinamik Engel Kacis Senaryosu")
+    ax.legend(loc="upper left")
+    fig.tight_layout()
+    png_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(png_path, dpi=170)
+    plt.close(fig)
+
+
+def _write_step_log(log_path: Path, records: List[Dict[str, Any]]) -> None:
+    lines = ["Dinamik Kacis Simulasyonu"]
+    for rec in records:
+        lines.append(
+            f"[{rec['step']:03d}] state={rec['state']:<16} speed={rec['speed_mps']:5.1f} m/s "
+            f"dist={rec['waypoint_distance']:6.1f} m risk={rec['risk']}"
+        )
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log_path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def _update_summary_log(summary_path: Path, section: str) -> None:
+    existing = summary_path.read_text(encoding="utf-8") if summary_path.is_file() else ""
+    lines = existing.splitlines()
+    cleaned: List[str] = []
+    skipping = False
+    for line in lines:
+        if line.strip().startswith("Dinamik Engel Kacis Ozeti"):
+            skipping = True
+            continue
+        if skipping:
+            if not line.strip():
+                skipping = False
+            continue
+        cleaned.append(line)
+    cleaned_text = "\n".join(cleaned).rstrip()
+    if section.strip():
+        updated = cleaned_text + ("\n\n" if cleaned_text else "") + section.strip() + "\n"
+        summary_path.write_text(updated, encoding="utf-8")
+
+
+def _compute_rejoin_index(global_path: List[np.ndarray], dyn_cfg: Dict[str, Any], margin: float = 400.0) -> Optional[int]:
+    if not dyn_cfg:
+        return None
+    center = dyn_cfg.get("position_enu")
+    if not center or len(center) < 2:
+        return None
+    center_xy = np.asarray(center[:2], dtype=float)
+    radius = float(dyn_cfg.get("radius_m", 300.0))
+    threshold = radius + margin
+    xy = np.asarray([[p[0], p[1]] for p in global_path], dtype=float)
+    distances = np.linalg.norm(xy - center_xy, axis=1)
+    closest_idx = int(np.argmin(distances))
+    for idx in range(closest_idx, len(global_path)):
+        if distances[idx] >= threshold:
+            return idx
+    return len(global_path) - 1
+
+
+def _run_simulation(
+    pipeline: IntegratedUAVNavigationPipeline,
+    global_path: List[np.ndarray],
+    static_obstacles: Sequence[Sequence[float]],
+    dt: float,
+    max_steps: int,
+    cruise_speed: float,
+    rejoin_index: Optional[int],
+) -> Tuple[List[np.ndarray], List[str], List[Dict[str, Any]], Dict[str, Any]]:
+    obstacle_boxes = _build_obstacle_boxes(static_obstacles)
+    executed: List[np.ndarray] = []
+    state_hist: List[str] = []
+    step_records: List[Dict[str, Any]] = []
+
+    uav_pos = np.array(global_path[0], dtype=float)
+    executed.append(uav_pos.copy())
+    if len(global_path) >= 2:
+        direction = np.array(global_path[1] - global_path[0], dtype=float)
+    else:
+        direction = np.array([1.0, 0.0, 0.0], dtype=float)
+    direction_norm = np.linalg.norm(direction[:2])
+    heading = math.atan2(direction[1], direction[0]) if direction_norm > 1e-6 else 0.0
+    vel = direction / max(np.linalg.norm(direction), 1e-6) * cruise_speed
+    roll = 0.0
+
+    detection_idx: Optional[int] = None
+    local_idx: Optional[int] = None
+    recovery_idx: Optional[int] = None
+
+    for step in range(max_steps):
+        result = pipeline.plan_step(
+            uav_pos.copy(),
+            vel.copy(),
+            heading,
+            roll,
+            obstacles=obstacle_boxes,
+            dt=dt,
+        )
+        vel_cmd = np.array(result.get("velocity_command", vel), dtype=float)
+        heading = float(result.get("heading_command", heading))
+        roll_cmd = result.get("roll_command")
+        if roll_cmd is not None:
+            roll = float(roll_cmd)
+        uav_pos = uav_pos + vel_cmd * dt
+        vel = vel_cmd
+        executed.append(uav_pos.copy())
+
+        state = str(result.get("state") or "normal").lower()
+        state_hist.append(state)
+        risk = bool(result.get("collision", {}).get("risk", False)) if result.get("collision") else False
+        if risk and detection_idx is None:
+            detection_idx = step
+            if rejoin_index is not None:
+                pipeline.current_waypoint_idx = max(
+                    pipeline.current_waypoint_idx,
+                    min(rejoin_index, len(global_path) - 1),
+                )
+        if state == "local_avoidance" and local_idx is None:
+            local_idx = step
+        if state == "recovery" and recovery_idx is None:
+            recovery_idx = step
+
+        step_records.append(
+            {
+                "step": step,
+                "state": state,
+                "speed_mps": float(np.linalg.norm(vel_cmd)),
+                "waypoint_distance": float(result.get("waypoint_distance", 0.0)),
+                "risk": risk,
+            }
+        )
+
+        if (
+            result.get("waypoint_distance", 1e9) < 25.0
+            and pipeline.current_waypoint_idx >= len(global_path) - 1
+        ):
+            break
+
+    exe_arr = np.asarray(executed, dtype=float)
+    g_arr = np.asarray(global_path, dtype=float)
+    track_errors = []
+    for point in exe_arr:
+        diffs = g_arr - point
+        dist = np.min(np.linalg.norm(diffs, axis=1))
+        track_errors.append(dist)
+
+    metrics = {
+        "max_track_error_m": float(max(track_errors) if track_errors else 0.0),
+        "local_duration_s": float(sum(1 for s in state_hist if s == "local_avoidance") * dt),
+        "recovery_duration_s": float(sum(1 for s in state_hist if s == "recovery") * dt),
+        "detection_index": detection_idx,
+        "local_start_index": local_idx,
+        "recovery_index": recovery_idx,
+        "completed": pipeline.current_waypoint_idx >= len(global_path) - 1,
+    }
+    return executed, state_hist, step_records, metrics
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Simulate CAPF escape from a late dynamic obstacle.")
+    parser.add_argument("--static-params", default="examples/static_params.json")
+    parser.add_argument("--global-path", default="sim/output/dstarlite_path.json")
+    parser.add_argument("--config", default="examples/recovery_config.json")
+    parser.add_argument("--dt", type=float, default=1.0)
+    parser.add_argument("--steps", type=int, default=600)
+    parser.add_argument("--speed", type=float, default=50.0)
+    parser.add_argument("--png-out", default="sim/output/dynamic_escape.png")
+    parser.add_argument("--log-out", default="sim/output/dynamic_escape_log.txt")
+    parser.add_argument("--path-out", default="sim/output/dynamic_escape_path.json")
+    parser.add_argument("--waypoint-out", default="sim/output/dynamic_escape_qgc.waypoints")
+    args = parser.parse_args()
+
+    static_cfg = _load_json(Path(args.static_params))
+    global_path = _load_path(Path(args.global_path))
+
+    pipeline = IntegratedUAVNavigationPipeline(
+        global_path=global_path,
+        config_file=args.config,
+    )
+    dyn_cfg = pipeline.dynamic_cfg.get("obstacle", {}) if pipeline.dynamic_cfg else {}
+    rejoin_index = _compute_rejoin_index(global_path, dyn_cfg)
+
+    executed, states, records, metrics = _run_simulation(
+        pipeline,
+        global_path,
+        static_cfg.get("obstacles", []),
+        float(args.dt),
+        int(args.steps),
+        float(args.speed),
+        rejoin_index,
+    )
+
+    if not executed or len(executed) < 2:
+        raise RuntimeError("Simulation did not advance - check inputs.")
+
+    bounds = static_cfg.get("map_bounds") or [[0, 10000], [0, 10000], [0, 5000]]
+    _plot_escape(
+        bounds,
+        np.asarray(static_cfg.get("start", global_path[0]), dtype=float),
+        np.asarray(static_cfg.get("goal", global_path[-1]), dtype=float),
+        global_path,
+        executed,
+        states,
+        static_cfg.get("obstacles", []),
+        dyn_cfg,
+        Path(args.png_out),
+    )
+
+    # Persist execution path + log files
+    Path(args.path_out).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.path_out).write_text(
+        json.dumps({"executed_path": [p.tolist() for p in executed], "states": states, "metrics": metrics}, indent=2),
+        encoding="utf-8",
+    )
+    _write_step_log(Path(args.log_out), records)
+
+    origin_lat = static_cfg.get("origin_lat")
+    origin_lon = static_cfg.get("origin_lon")
+    origin_alt = static_cfg.get("origin_alt", 0.0)
+    if origin_lat is not None and origin_lon is not None:
+        geo_pts = path_to_geo_points(executed, origin_lat, origin_lon, origin_alt)
+        write_qgc_wpl(geo_pts, Path(args.waypoint_out))
+
+    detection_txt = "Algilanmadi"
+    if metrics.get("detection_index") is not None:
+        idx = metrics["detection_index"]
+        detection_txt = f"{idx * args.dt:.0f} s"
+
+    summary = "\n".join(
+        [
+            "Dinamik Engel Kacis Ozeti:",
+            "  Lokal Algoritma : CAPF (APF)",
+            "  Geri Donus      : L1 Navigasyon",
+            f"  Engel Algilama  : {detection_txt}",
+            f"  Lokal Kacis Suresi : {metrics['local_duration_s']:.1f} s",
+            f"  L1 Geri Donus Suresi : {metrics['recovery_duration_s']:.1f} s",
+            f"  Maksimum Sapma : {metrics['max_track_error_m']:.1f} m",
+            f"  Gorev Tamamlandi mi? : {'Evet' if metrics.get('completed') else 'Hayir'}",
+        ]
+    )
+    _update_summary_log(Path("log.txt"), summary)
+    print("Dinamik kacis simulasyonu tamamlandi.")
+    print(summary)
+
+
+if __name__ == "__main__":
+    main()
