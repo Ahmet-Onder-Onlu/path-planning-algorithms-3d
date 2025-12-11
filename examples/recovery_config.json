@@ -72,8 +72,8 @@
     "safety_radius_m": 450.0,
     "tcpa_horizon_s": 75.0,
     "obstacle": {
-      "position_enu": [6525.0, 5702.0, 0.0],
-      "radius_m": 200.0,
+      "position_enu": [7377.853, 6312.659, 0.0],
+      "radius_m": 70.0,
       "height_m": 3100.0,
       "speed_mps": 0.0,
       "heading_deg": 0.0,

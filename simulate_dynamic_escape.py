@@ -233,10 +233,14 @@ def _plot_escape(
     static_obstacles: Sequence[Sequence[float]],
     dynamic_obs: Dict[str, Any],
     png_path: Path,
+    view: str = "perspective",
 ) -> None:
     fig = plt.figure(figsize=(11, 8))
     ax = fig.add_subplot(111, projection="3d")
     ax.set_facecolor("#f7fbff")
+
+    if view == "top":
+        ax.view_init(elev=90, azim=-90)
 
     if static_obstacles:
         _draw_obstacles(ax, static_obstacles, color="#8db3d6")
@@ -260,7 +264,10 @@ def _plot_escape(
     ax.set_xlabel("Dogu (m)")
     ax.set_ylabel("Kuzey (m)")
     ax.set_zlabel("Yukseklik (m)")
-    ax.set_title("Global + Dinamik Engel Kacis Senaryosu")
+    title = "Global + Dinamik Engel Kacis Senaryosu"
+    if view == "top":
+        title += " (Top)"
+    ax.set_title(title)
     ax.legend(loc="upper left")
     fig.tight_layout()
     png_path.parent.mkdir(parents=True, exist_ok=True)
@@ -424,10 +431,18 @@ def main() -> None:
     parser.add_argument("--steps", type=int, default=600)
     parser.add_argument("--speed", type=float, default=50.0)
     parser.add_argument("--png-out", default="sim/output/dynamic_escape.png")
+    parser.add_argument(
+        "--extra-view",
+        default="",
+        help="Ek PNG gorunumu icin 'top' yazin; varsayilan perspektif gorunum her zaman kaydedilir.",
+    )
     parser.add_argument("--log-out", default="sim/output/dynamic_escape_log.txt")
     parser.add_argument("--path-out", default="sim/output/dynamic_escape_path.json")
     parser.add_argument("--waypoint-out", default="sim/output/dynamic_escape_qgc.waypoints")
     args = parser.parse_args()
+
+    extra_view = (args.extra_view or "").strip().lower()
+    add_top_view = extra_view == "top"
 
     static_cfg = _load_json(Path(args.static_params))
     recovery_cfg = _load_json(Path(args.config))
@@ -489,6 +504,21 @@ def main() -> None:
             dyn_cfg,
             png_path,
         )
+        top_png_path = None
+        if add_top_view:
+            top_png_path = _with_suffix(png_path, "_top")
+            _plot_escape(
+                bounds,
+                np.asarray(static_cfg.get("start", global_path[0]), dtype=float),
+                np.asarray(static_cfg.get("goal", global_path[-1]), dtype=float),
+                global_path,
+                executed,
+                states,
+                all_obstacles,
+                dyn_cfg,
+                top_png_path,
+                view="top",
+            )
 
         path_out = _with_suffix(Path(args.path_out), suffix)
         path_out.parent.mkdir(parents=True, exist_ok=True)
@@ -532,6 +562,8 @@ def main() -> None:
         status_txt = "BASARILI" if metrics.get("completed") else "BASARISIZ"
         print(f"Kacis sonucu: {status_txt}")
         print(f"PNG kaydedildi -> {png_path}")
+        if top_png_path:
+            print(f"Top PNG kaydedildi -> {top_png_path}")
         print(f"Yol JSON kaydedildi -> {path_out}")
         print(f"Dinamik log kaydedildi -> {log_path}")
         if waypoints_written:
