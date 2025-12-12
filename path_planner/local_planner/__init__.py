@@ -1,16 +1,29 @@
 """
-Local Planner Module
+Local planner exports.
 
-Former APF and DWA implementations were intentionally removed. The remaining
-exports are lightweight placeholders so that new local planners can be written
-without changing import paths.
+This package re-introduces the APF/DWA planners that were previously removed so
+that the integration pipeline can switch between global, local and recovery
+modes without patching import paths.
 """
 
-from .adaptive_dwa import *
-from .apf_local_planner import APFLocalPlanner, DynamicAPFPlanner
+from .adaptive_dwa import AdaptiveDWAPlanner, DWACommand, plan_adaptive_dwa_path
+from .apf_local_planner import (
+    APFLocalPlanner,
+    DynamicAPFPlanner,
+    APFCommand,
+    ObstacleState,
+    boxes_to_obstacles,
+    dynamic_dict_to_obstacle,
+)
 
 __all__ = [
-    'APFLocalPlanner',
-    'DynamicAPFPlanner',
-    'plan_adaptive_dwa_path',
+    "APFLocalPlanner",
+    "DynamicAPFPlanner",
+    "APFCommand",
+    "ObstacleState",
+    "boxes_to_obstacles",
+    "dynamic_dict_to_obstacle",
+    "AdaptiveDWAPlanner",
+    "DWACommand",
+    "plan_adaptive_dwa_path",
 ]

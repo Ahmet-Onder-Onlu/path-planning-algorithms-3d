@@ -1,9 +1,9 @@
 """
-Back-to-Global Module
+Back-to-Global module exports.
 
-The detailed PPF/L1 recovery algorithms have been removed. The public classes
-remain as lightweight placeholders so future recovery work can plug in without
-modifying the import structure.
+The package now ships a compact yet functional PPF/L1 recovery stack which is
+used by the dynamic obstacle escape pipeline to return to the global path once
+the APF based local avoidance manoeuvre is complete.
 """
 
 from .ppf_recovery import PPFRecoveryPlanner, PiecewisePPFSegment

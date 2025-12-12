@@ -1,13 +1,27 @@
 Graf Ozeti:
   X[0.0,10000.0]  Y[0.0,10000.0]  Z[0.0,5000.0]
-  dugum sayisi = 2000, yonlu kenar sayisi = 116950
+  dugum sayisi = 2000, yonlu kenar sayisi = 115623
   etkili r_min = 441.40 m (roll limiti 441.40 m)
   V_stall = 21.56 m/s, phi_max icin V_stall = 23.17 m/s, kullanilan hiz = 50.00 m/s
   maksimum donus orani = 0.1133 rad/s
-  ornekleme zamani = 0.047 s, graf kurulumu = 3.131 s, toplam = 3.178 s
+  ornekleme zamani = 0.046 s, graf kurulumu = 3.074 s, toplam = 3.120 s
 
 Sonuclar (hesaplama suresi, toplam dugum ve kesfedilen dugum):
 Algoritma    |   Sure (s) |  Toplam Dugum (adet) |   Kesfedilen (adet) |  Yol Dugumu (adet) | Yol Uz. (m)
 ---------------------------------------------------------------------------------------------------------
-D* Lite      |      0.904 |                 2000 |                 331 |                 13 |     12189.4  (RAHATLATILDI)
-Theta*       |      1.692 |                 2000 |                 645 |                  7 |     11932.0  (RAHATLATILDI)
+D* Lite      |      0.619 |                 2000 |                 240 |                 12 |     12190.9  (RAHATLATILDI)
+Theta*       |      0.617 |                 2000 |                 245 |                  5 |     12013.3
+
+Dinamik Engel Kacis Ozeti:
+  Lokal Planlayici: Lokal Planlayici (APF)
+  Geri Donus      : Placeholder Navigasyon
+  Engel Algilama  : 313 s
+  Lokal Kacis Suresi : 189.0 s
+  Geri Donus Suresi : 35.0 s
+  Maksimum Sapma : 712.4 m
+  Gorev Tamamlandi mi? : Evet
+
+Lokal Algoritma Karsilastirmasi:
+  Algoritma        | Sim Sure (s) | Yol Uzunlugu (m) | Lokal Sure (s) | Geri Donus (s) | Tamamlandi
+  -----------------+--------------+------------------+----------------+----------------+-----------
+  Lokal Planlayici (APF) |        0.021 |          28450.0 |          189.0 |           35.0 |      Evet

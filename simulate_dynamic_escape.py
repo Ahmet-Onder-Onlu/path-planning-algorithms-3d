@@ -34,6 +34,21 @@ def _load_path(path_file: Path) -> List[np.ndarray]:
     return [np.asarray(p[:3], dtype=float) for p in pts]
 
 
+def _corridor_half_width(cfg: Dict[str, Any]) -> float:
+    if not cfg:
+        return 0.0
+    enable = bool(cfg.get("enable_sfc"))
+    span = cfg.get("wing_span_m")
+    if span is None:
+        span = cfg.get("kanat_acikligi_m")
+    if not enable or span is None:
+        return 0.0
+    try:
+        return 0.5 * float(span)
+    except Exception:
+        return 0.0
+
+
 def _path_length(points: Sequence[np.ndarray]) -> float:
     if not points or len(points) < 2:
         return 0.0
@@ -379,23 +394,6 @@ def _update_summary_log(summary_path: Path, section: str, header: str = "Dinamik
         summary_path.write_text(updated, encoding="utf-8")
 
 
-def _compute_rejoin_index(global_path: List[np.ndarray], dyn_cfg: Dict[str, Any], margin: float = 400.0) -> Optional[int]:
-    if not dyn_cfg:
-        return None
-    center = dyn_cfg.get("position_enu")
-    if not center or len(center) < 2:
-        return None
-    center_xy = np.asarray(center[:2], dtype=float)
-    radius = float(dyn_cfg.get("radius_m", 300.0))
-    threshold = radius + margin
-    xy = np.asarray([[p[0], p[1]] for p in global_path], dtype=float)
-    distances = np.linalg.norm(xy - center_xy, axis=1)
-    closest_idx = int(np.argmin(distances))
-    for idx in range(closest_idx, len(global_path)):
-        if distances[idx] >= threshold:
-            return idx
-    return len(global_path) - 1
-
 
 def _run_simulation(
     pipeline: IntegratedUAVNavigationPipeline,
@@ -404,7 +402,6 @@ def _run_simulation(
     dt: float,
     max_steps: int,
     cruise_speed: float,
-    rejoin_index: Optional[int],
 ) -> Tuple[List[np.ndarray], List[str], List[Dict[str, Any]], Dict[str, Any]]:
     obstacle_boxes = _build_obstacle_boxes(static_obstacles)
     executed: List[np.ndarray] = []
@@ -446,14 +443,11 @@ def _run_simulation(
 
         state = str(result.get("state") or "normal").lower()
         state_hist.append(state)
-        risk = bool(result.get("collision", {}).get("risk", False)) if result.get("collision") else False
-        if risk and detection_idx is None:
+        collision = result.get("collision") or {}
+        detected = bool(collision.get("detected", False))
+        risk = bool(collision.get("risk", False))
+        if detected and detection_idx is None:
             detection_idx = step
-            if rejoin_index is not None:
-                pipeline.current_waypoint_idx = max(
-                    pipeline.current_waypoint_idx,
-                    min(rejoin_index, len(global_path) - 1),
-                )
         if state == "local_avoidance" and local_idx is None:
             local_idx = step
         if state == "recovery" and recovery_idx is None:
@@ -532,6 +526,7 @@ def main() -> None:
         algo_modes = ["apf"]
 
     bounds = static_cfg.get("map_bounds") or [[0, 10000], [0, 10000], [0, 5000]]
+    corridor_half_width = _corridor_half_width(static_cfg)
     results_summary: List[Dict[str, Any]] = []
     last_summary = None
 
@@ -545,9 +540,9 @@ def main() -> None:
             global_path=global_path,
             config_file=args.config,
             config_overrides=overrides,
+            corridor_half_width_m=corridor_half_width,
         )
         dyn_cfg = pipeline.dynamic_cfg.get("obstacle", {}) if pipeline.dynamic_cfg else {}
-        rejoin_index = _compute_rejoin_index(global_path, dyn_cfg)
 
         t_run0 = time.perf_counter()
         executed, states, records, metrics = _run_simulation(
@@ -557,7 +552,6 @@ def main() -> None:
             float(args.dt),
             int(args.steps),
             float(args.speed),
-            rejoin_index,
         )
         runtime = time.perf_counter() - t_run0
 
