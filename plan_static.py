@@ -251,6 +251,7 @@ def _plot_comparison(
         return
     plt.style.use("seaborn-v0_8-whitegrid")
     fig = plt.figure(figsize=(11, 8))
+    fig.patch.set_facecolor("#f2f6fb")
     ax = fig.add_subplot(111, projection="3d")
     ax.set_facecolor("#f8fbff")
     for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
@@ -408,21 +409,28 @@ def _plot_comparison(
     ax.set_zlim(bounds[2])
     ax.set_xlabel("Do\u011fu (m)")
     ax.set_ylabel("Kuzey (m)")
-    ax.set_zlabel("Y\u00fckseklik (m)")
+    ax.set_zlabel("\u0130rtifa (m)")
     if view == "top":
         ax.view_init(elev=90, azim=-90)
     else:
         ax.view_init(elev=27, azim=-60)
     ax.grid(color="#d0d0d0", linestyle="--", linewidth=0.6, alpha=0.6)
 
+    fig.suptitle(
+        "Sabit Kanatl\u0131 \u0130HA'larda Guven Koridoru Olusturulmas\u0131",
+        fontsize=18,
+        fontweight="bold",
+        color="#1b2a45",
+        y=0.96,
+    )
     title = f"{graph_nodes} dugumlu PRM grafi - Toplam kenar: {graph_edges}"
     if view == "top":
-        title += " (Top Gorunum)"
-    ax.set_title(title, fontsize=15, fontweight="bold")
+        title += " (\u00dcsten G\u00f6r\u00fcn\u00fcm)"
+    ax.set_title(title, fontsize=13, color="#37474f", pad=12)
 
     handles, labels = ax.get_legend_handles_labels()
     if handles:
-        ax.legend(
+        legend = ax.legend(
             handles,
             labels,
             loc="upper left",
@@ -431,6 +439,15 @@ def _plot_comparison(
             framealpha=0.95,
             fontsize=9,
         )
+        frame = legend.get_frame()
+        frame.set_facecolor("#f3f5ff")
+        frame.set_edgecolor("#7c8fff")
+        frame.set_linewidth(1.4)
+        frame.set_alpha(0.95)
+        if hasattr(frame, "set_boxstyle"):
+            frame.set_boxstyle("round,pad=0.5,rounding_size=0.9")
+        if hasattr(legend, "set_shadow"):
+            legend.set_shadow(True)
 
     col1, col2, col3, col4, col5 = 12, 9, 13, 13, 9
     header = f"{'Algoritma':<{col1}} | {'Sure (s)':>{col2}} | {'Kesfedilen':>{col3}} | {'Yol Dugumu':>{col4}} | {'Yol (m)':>{col5}}"
@@ -593,8 +610,11 @@ def main():
     algo=(args.algo or cfg.get("global_algorithm") or "dstar").strip().lower()
     num_samples=int(cfg.get("num_samples",1500)); k=int(cfg.get("k",30))
     r_min=float(cfg.get("r_min",55.0)); speed=float(cfg.get("speed",50.0))
+    wing_span_cfg = cfg.get("wing_span_m")
+    if wing_span_cfg is None:
+        wing_span_cfg = cfg.get("kanat_acikligi_m")
     try:
-        wing_span_m=float(cfg.get("wing_span_m",12.0) or 12.0)
+        wing_span_m=float(wing_span_cfg if wing_span_cfg is not None else 12.0)
     except Exception:
         wing_span_m=12.0
     enable_sfc = bool(cfg.get("enable_sfc", True))

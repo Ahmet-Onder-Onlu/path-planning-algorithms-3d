@@ -48,7 +48,7 @@ Bu döküman, depodaki tüm planlama bileşenlerini tek noktada toplar. Global r
   - `obstacles`: `[x, y, z0, radius, height]` silindirleri veya `[xmin, ymin, zmin, xmax, ymax, zmax]` kutuları.
   - `hazard_fetch`: Mission Planner’dan gelen poligonları `sim/output/hazards_cache.json` içerisine önbellekler.
   - `dynamic_mode`, `dynamic_obstacles`: İsterseniz planlama sırasında zamanlanmış engel enjektesi.
-  - `wing_span_m` + `enable_sfc`: Güven koridoru genişliği; `enable_sfc=false` ile koridor çizimi tamamen kapatılabilir.
+- `wing_span_m` (veya `kanat_acikligi_m`) + `enable_sfc`: Güven koridoru genişliği; `enable_sfc=false` ile koridor çizimi tamamen kapatılabilir.
 - **`examples/recovery_config.json`**
   - `dynamic.detection_range_m`: Sensör menzili (örn. 2000 m).
   - `dynamic.obstacle`: Dinamik silindirin merkez, yarıçap, yükseklik, hız bilgisi.
