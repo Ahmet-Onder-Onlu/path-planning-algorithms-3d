@@ -1,70 +1,10 @@
 {
-  "recovery_method": {
-    "type": "auto",
-    "description": "Recovery method: 'PPF', 'L1', or 'auto' (auto-selects based on conditions)",
-    "recommended": "L1 for straight paths with high speed, PPF for curved/complex scenarios"
-  },
-  "ppf_parameters": {
-    "enabled": true,
-    "influence_distance": 50.0,
-    "k_global": 1.0,
-    "k_local": 2.0,
-    "min_turn_radius": 15.0,
-    "transition_smoothness": 0.8,
-    "recovery_lookahead": 20.0,
-    "description": "Parameters for Piecewise Potential Field recovery"
-  },
-  "l1_parameters": {
-    "enabled": true,
-    "l1_distance": 50.0,
-    "l1_period": 17.0,
-    "l1_damping": 0.75,
-    "max_bank_angle": 45.0,
-    "max_roll_rate": 60.0,
+  "pipeline": {
     "cruise_speed": 50.0,
-    "description": "Parameters for L1 Adaptive Navigation Controller (from ArduPilot)"
-  },
-  "recovery_thresholds": {
-    "max_distance_threshold": 100.0,
-    "auto_threshold_distance": 50.0,
-    "waypoint_radius": 30.0,
-    "description": "Thresholds for triggering and managing recovery"
-  },
-  "recovery_behavior": {
-    "method_name": "Hierarchical Recovery Planner",
-    "priority": "L1",
-    "fallback": "PPF",
-    "auto_selection": true,
-    "enable_adaptive_parameters": true,
-    "description": "Hierarchical recovery behavior configuration"
+    "waypoint_radius": 60.0
   },
   "local_avoidance": {
-    "description": "Local escape planner selection. Choose 'apf' for CAPF or 'dwa' for Adaptive Dynamic Window.",
-    "available_algorithms": ["apf", "dwa"],
-    "algorithm": "both",
-    "apf": {
-      "description": "APF gains. k_att: attraction strength toward goal, k_rep: repulsion strength. influence_radius sets how far obstacle repulsion extends (m).",
-      "k_att": 1.0,
-      "k_rep": 2.0,
-      "influence_radius": 400.0
-    },
-    "dwa": {
-      "description": "Adaptive DWA search window. Rates in deg/s, dt bounds in seconds, horizon in seconds, samples control search resolution.",
-      "max_yaw_rate_deg": 35.0,
-      "max_pitch_rate_deg": 15.0,
-      "base_dt": 0.18,
-      "min_dt": 0.08,
-      "max_dt": 0.32,
-      "prediction_horizon": 6.0,
-      "speed_samples": 5,
-      "yaw_samples": 11,
-      "pitch_samples": 5,
-      "density_radius": 900.0,
-      "clearance_norm_m": 2000.0,
-      "heading_weight": 0.55,
-      "clearance_weight": 0.3,
-      "velocity_weight": 0.15
-    }
+    "algorithm": "apf"
   },
   "dynamic": {
     "enabled": true,
@@ -80,9 +20,5 @@
       "climb_rate_mps": 0.0
     }
   },
-  "comments": {
-    "l1_tuning": "NAVL1_PERIOD: Reduce by 5 if turns too slow, increase by 1-2 if weaving. NAVL1_DAMPING: Typical 0.75, avoid below 0.6. WP_RADIUS: Set to turn radius for neat transitions.",
-    "ppf_advantage": "Better for complex path recovery, avoids local minima with rotational forces",
-    "l1_advantage": "Efficient for high-speed cruise, natural damping for fixed-wing dynamics, ArduPilot compatible"
-  }
+  "notes": "Local escape and recovery planners were removed; this file now only carries simple speed/waypoint parameters."
 }

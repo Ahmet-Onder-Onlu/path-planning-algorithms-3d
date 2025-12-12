@@ -48,10 +48,31 @@ Bu döküman, depodaki tüm planlama bileşenlerini tek noktada toplar. Global r
   - `obstacles`: `[x, y, z0, radius, height]` silindirleri veya `[xmin, ymin, zmin, xmax, ymax, zmax]` kutuları.
   - `hazard_fetch`: Mission Planner’dan gelen poligonları `sim/output/hazards_cache.json` içerisine önbellekler.
   - `dynamic_mode`, `dynamic_obstacles`: İsterseniz planlama sırasında zamanlanmış engel enjektesi.
+  - `wing_span_m` + `enable_sfc`: Güven koridoru genişliği; `enable_sfc=false` ile koridor çizimi tamamen kapatılabilir.
 - **`examples/recovery_config.json`**
   - `dynamic.detection_range_m`: Sensör menzili (örn. 2000 m).
   - `dynamic.obstacle`: Dinamik silindirin merkez, yarıçap, yükseklik, hız bilgisi.
   - `local_avoidance`, `ppf_parameters`, `l1_parameters`: Lokal kaçış ve geri dönüş ayarları.
+
+### 1.6 Güven Koridoru (Safe Flight Corridor - SFC) Özeti
+SFC yaklaşımı, karmaşık engelli alanlarda yolu “lineer duvarlarla” çevreleyerek İHA’nın konveks bir tünel içinde kalmasını sağlar. Süreç üç adıma ayrılır:
+1. **İskelet yol (Modified Sparse A\*)**: Dönüş yarıçapı kısıtlı bir waypoint listesi elde edilir.
+2. **Duvar örme (Separating Hyperplane)**: Her waypoint ile her engel arasındaki en yakın nokta hesaplanır, normal vektörler çıkarılır ve her biri bir yarım-düzlem (n·x ≤ d) oluşturur.
+3. **Konveks odacıklar**: Oluşan yarım-düzlemlerin kesişimi, Sequential Convex Programming gibi optimizasyonlar için kullanılabilen konveks poliedronları verir.
+
+Pseudo kod:
+```
+path = Modified_Sparse_A_Star(...)
+for waypoint in path:
+    planes = []
+    for obs in obstacles:
+        p_obs = closest_point(obs, waypoint)
+        normal = normalize(waypoint - p_obs)
+        plane = (normal, dot(normal, p_obs))
+        planes.append(plane)
+    SFC_cells.append(planes)
+```
+`plan_static.py` içindeki SFC çizimi `wing_span_m` parametresinden türetilen koridor genişliği ile üç paralel çizgi (gövde + sağ/sol kanat) olarak görselleştirilir; `enable_sfc` ile tamamen devre dışı bırakılabilir.
 
 ## 2. Proje İşleyişi
 1. **Global Planlama**: `plan_static.py` PRM grafiği kurar, statik/dış poligon engellerini çizer, D\* Lite ve/veya Theta\* ile global yol üretir. Sonuçlar:

@@ -244,7 +244,7 @@ def _plot_comparison(
     graph_nodes,
     graph_edges,
     out_path: Path,
-    wing_span_m: float,
+    corridor_half_width: float,
     view: str = "perspective",
 ):
     if not results:
@@ -315,7 +315,7 @@ def _plot_comparison(
 
     start = np.asarray(start, float).reshape(-1)
     goal = np.asarray(goal, float).reshape(-1)
-    half_span = max(0.0, float(wing_span_m or 0.0) * 0.5)
+    half_span = max(0.0, float(corridor_half_width or 0.0))
 
     color_raw = {"dstarlite": "#c62828", "theta": "#1565c0"}
     color_bs = {"dstarlite": "#2ca02c", "theta": "#00897b"}
@@ -597,6 +597,8 @@ def main():
         wing_span_m=float(cfg.get("wing_span_m",12.0) or 12.0)
     except Exception:
         wing_span_m=12.0
+    enable_sfc = bool(cfg.get("enable_sfc", True))
+    corridor_half_width = 0.5 * wing_span_m if enable_sfc else 0.0
     max_pitch_deg=float(cfg.get("max_pitch_deg",12.0)); max_roll_deg=float(cfg.get("max_roll_deg",30.0)); max_yaw_deg=float(cfg.get("max_yaw_deg",30.0))
     start=_as_np3(cfg.get("start")); goal=_as_np3(cfg.get("goal")); start_yaw_deg=cfg.get("start_yaw_deg",None)
     obstacles=_load_obstacles_with_hazards(cfg); sampling_mode=(cfg.get("sampling_mode") or "gaussian").strip().lower()
@@ -666,7 +668,7 @@ def main():
             graph_nodes,
             graph_edges,
             comparison_png,
-            wing_span_m,
+            corridor_half_width,
             view="perspective",
         )
         comparison_top = comparison_png.with_name(f"{comparison_png.stem}_top{comparison_png.suffix}")
@@ -680,7 +682,7 @@ def main():
             graph_nodes,
             graph_edges,
             comparison_top,
-            wing_span_m,
+            corridor_half_width,
             view="top",
         )
         print(f"Karsilastirma PNG -> {comparison_png}")
@@ -696,12 +698,12 @@ def main():
                 start,
                 goal,
                 [res],
-                graph_nodes,
-                graph_edges,
-                solo_png,
-                wing_span_m,
-                view="perspective",
-            )
+            graph_nodes,
+            graph_edges,
+            solo_png,
+            corridor_half_width,
+            view="perspective",
+        )
             solo_top = solo_png.with_name(f"{solo_png.stem}_top{solo_png.suffix}")
             _plot_comparison(
                 bounds,
@@ -713,7 +715,7 @@ def main():
                 graph_nodes,
                 graph_edges,
                 solo_top,
-                wing_span_m,
+                corridor_half_width,
                 view="top",
             )
             print(f"{_algo_display_name(algo_tag)} PNG -> {solo_png}")
