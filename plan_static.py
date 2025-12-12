@@ -7,6 +7,7 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import matplotlib.colors as mcolors
 from path_planner.graphs.prm import build_prm, sample_free, sample_free_obstacle_biased
 from path_planner.global_paths.dstar_lite import dstar_lite_search
 from path_planner.global_paths.theta_star import theta_star_search
@@ -78,6 +79,47 @@ def _bounds_from_config(cfg, start, goal, obstacles):
             pass
     # Fallback to inferred bounds
     return _bounds_from_scene(start, goal, obstacles, margin=float(cfg.get("map_margin", 500.0)))
+
+
+def _mix_with_white(color: str, mix: float = 0.45):
+    """Blend color towards white to highlight auxiliary lines."""
+    try:
+        rgb = np.array(mcolors.to_rgb(color), dtype=float)
+    except ValueError:
+        rgb = np.array([0.5, 0.5, 0.5], dtype=float)
+    mix = np.clip(float(mix), 0.0, 1.0)
+    blended = rgb * (1.0 - mix) + np.array([1.0, 1.0, 1.0]) * mix
+    return tuple(np.clip(blended, 0.0, 1.0))
+
+
+def _compute_corridor_paths(path_xyz: np.ndarray, half_width: float):
+    """Return left/right offset curves representing the safety corridor."""
+    if half_width <= 0.0 or path_xyz is None:
+        return None
+    arr = np.asarray(path_xyz, dtype=float)
+    if arr.ndim != 2 or arr.shape[0] < 2 or arr.shape[1] < 2:
+        return None
+    if arr.shape[1] == 2:
+        arr = np.column_stack([arr[:, 0], arr[:, 1], np.zeros(len(arr))])
+    tangents = np.zeros((len(arr), 2), dtype=float)
+    tangents[1:-1] = arr[2:, 0:2] - arr[:-2, 0:2]
+    tangents[0] = arr[1, 0:2] - arr[0, 0:2]
+    tangents[-1] = arr[-1, 0:2] - arr[-2, 0:2]
+    norms = np.linalg.norm(tangents, axis=1, keepdims=True)
+    norms[norms < 1e-9] = 1.0
+    tangents /= norms
+    perp = np.stack([-tangents[:, 1], tangents[:, 0]], axis=1)
+    perp_norm = np.linalg.norm(perp, axis=1, keepdims=True)
+    perp_norm[perp_norm < 1e-9] = 1.0
+    perp /= perp_norm
+    offsets = perp * float(half_width)
+    left_xy = arr[:, 0:2] + offsets
+    right_xy = arr[:, 0:2] - offsets
+    left = arr.copy()
+    right = arr.copy()
+    left[:, 0:2] = left_xy
+    right[:, 0:2] = right_xy
+    return left, right
 
 
 def _algo_display_name(name: str) -> str:
@@ -192,7 +234,19 @@ def _write_yaml_waypoints(points, algo_key, spacing, out_path: Path):
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-def _plot_comparison(bounds, obstacles, samples, start, goal, results, graph_nodes, graph_edges, out_path: Path):
+def _plot_comparison(
+    bounds,
+    obstacles,
+    samples,
+    start,
+    goal,
+    results,
+    graph_nodes,
+    graph_edges,
+    out_path: Path,
+    wing_span_m: float,
+    view: str = "perspective",
+):
     if not results:
         return
     plt.style.use("seaborn-v0_8-whitegrid")
@@ -261,6 +315,7 @@ def _plot_comparison(bounds, obstacles, samples, start, goal, results, graph_nod
 
     start = np.asarray(start, float).reshape(-1)
     goal = np.asarray(goal, float).reshape(-1)
+    half_span = max(0.0, float(wing_span_m or 0.0) * 0.5)
 
     color_raw = {"dstarlite": "#c62828", "theta": "#1565c0"}
     color_bs = {"dstarlite": "#2ca02c", "theta": "#00897b"}
@@ -271,6 +326,7 @@ def _plot_comparison(bounds, obstacles, samples, start, goal, results, graph_nod
         display_name = _algo_display_name(algo_key)
         raw = res.get("raw_path")
         smooth = res.get("smooth")
+        corridor_label_used = False
         if raw is not None and len(raw) > 1:
             rp = np.asarray(raw, float)
             ax.plot(
@@ -284,16 +340,43 @@ def _plot_comparison(bounds, obstacles, samples, start, goal, results, graph_nod
             )
         if smooth is not None and len(smooth) > 1:
             sp = np.asarray(smooth, float)
+            bs_color = color_bs.get(algo_key, "#2ca02c")
             ax.plot(
                 sp[:, 0],
                 sp[:, 1],
                 sp[:, 2] if sp.shape[1] >= 3 else np.zeros(len(sp)),
-                color=color_bs.get(algo_key, "#2ca02c"),
-                linewidth=2.8,
+                color=bs_color,
+                linewidth=1.8,
                 linestyle=bs_styles.get(algo_key, "-"),
                 alpha=0.95,
                 label=f"{display_name} B-Spline",
             )
+            if half_span > 0:
+                corridor_paths = _compute_corridor_paths(sp, half_span)
+                if corridor_paths:
+                    left_path, right_path = corridor_paths
+                    corridor_color = _mix_with_white(bs_color, mix=0.35)
+                    corridor_lines = [
+                        ("center", sp),
+                        ("left", left_path),
+                        ("right", right_path),
+                    ]
+                    for idx, (_, side) in enumerate(corridor_lines):
+                        if side.shape[1] < 3:
+                            side = np.column_stack([side[:, 0], side[:, 1], np.zeros(len(side))])
+                        label = f"{display_name} Guven Koridoru" if idx == 0 and not corridor_label_used else ""
+                        ax.plot(
+                            side[:, 0],
+                            side[:, 1],
+                            side[:, 2],
+                            color=corridor_color,
+                            linewidth=1.3,
+                            linestyle="-" if idx == 0 else (0, (4, 2)),
+                            alpha=0.9,
+                            label=label,
+                        )
+                        if idx == 0:
+                            corridor_label_used = True
 
     ax.scatter(
         [start[0]],
@@ -326,10 +409,15 @@ def _plot_comparison(bounds, obstacles, samples, start, goal, results, graph_nod
     ax.set_xlabel("Do\u011fu (m)")
     ax.set_ylabel("Kuzey (m)")
     ax.set_zlabel("Y\u00fckseklik (m)")
-    ax.view_init(elev=27, azim=-60)
+    if view == "top":
+        ax.view_init(elev=90, azim=-90)
+    else:
+        ax.view_init(elev=27, azim=-60)
     ax.grid(color="#d0d0d0", linestyle="--", linewidth=0.6, alpha=0.6)
 
     title = f"{graph_nodes} dugumlu PRM grafi - Toplam kenar: {graph_edges}"
+    if view == "top":
+        title += " (Top Gorunum)"
     ax.set_title(title, fontsize=15, fontweight="bold")
 
     handles, labels = ax.get_legend_handles_labels()
@@ -505,6 +593,10 @@ def main():
     algo=(args.algo or cfg.get("global_algorithm") or "dstar").strip().lower()
     num_samples=int(cfg.get("num_samples",1500)); k=int(cfg.get("k",30))
     r_min=float(cfg.get("r_min",55.0)); speed=float(cfg.get("speed",50.0))
+    try:
+        wing_span_m=float(cfg.get("wing_span_m",12.0) or 12.0)
+    except Exception:
+        wing_span_m=12.0
     max_pitch_deg=float(cfg.get("max_pitch_deg",12.0)); max_roll_deg=float(cfg.get("max_roll_deg",30.0)); max_yaw_deg=float(cfg.get("max_yaw_deg",30.0))
     start=_as_np3(cfg.get("start")); goal=_as_np3(cfg.get("goal")); start_yaw_deg=cfg.get("start_yaw_deg",None)
     obstacles=_load_obstacles_with_hazards(cfg); sampling_mode=(cfg.get("sampling_mode") or "gaussian").strip().lower()
@@ -564,8 +656,68 @@ def main():
     success_rows = [r for r in rows if not r.get("failed") and r.get("smooth") is not None]
     comparison_png = out_dir / "global_karsilastirma.png"
     if success_rows:
-        _plot_comparison(bounds, obstacles, samples, start, goal, success_rows, graph_nodes, graph_edges, comparison_png)
+        _plot_comparison(
+            bounds,
+            obstacles,
+            samples,
+            start,
+            goal,
+            success_rows,
+            graph_nodes,
+            graph_edges,
+            comparison_png,
+            wing_span_m,
+            view="perspective",
+        )
+        comparison_top = comparison_png.with_name(f"{comparison_png.stem}_top{comparison_png.suffix}")
+        _plot_comparison(
+            bounds,
+            obstacles,
+            samples,
+            start,
+            goal,
+            success_rows,
+            graph_nodes,
+            graph_edges,
+            comparison_top,
+            wing_span_m,
+            view="top",
+        )
         print(f"Karsilastirma PNG -> {comparison_png}")
+        print(f"Karsilastirma Top PNG -> {comparison_top}")
+
+        for res in success_rows:
+            algo_tag = res.get("algo", "path")
+            solo_png = out_dir / f"{algo_tag}_global.png"
+            _plot_comparison(
+                bounds,
+                obstacles,
+                samples,
+                start,
+                goal,
+                [res],
+                graph_nodes,
+                graph_edges,
+                solo_png,
+                wing_span_m,
+                view="perspective",
+            )
+            solo_top = solo_png.with_name(f"{solo_png.stem}_top{solo_png.suffix}")
+            _plot_comparison(
+                bounds,
+                obstacles,
+                samples,
+                start,
+                goal,
+                [res],
+                graph_nodes,
+                graph_edges,
+                solo_top,
+                wing_span_m,
+                view="top",
+            )
+            print(f"{_algo_display_name(algo_tag)} PNG -> {solo_png}")
+            print(f"{_algo_display_name(algo_tag)} Top PNG -> {solo_top}")
 
     # Write summary log table
     def fmt(f):

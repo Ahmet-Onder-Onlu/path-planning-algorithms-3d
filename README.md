@@ -1,6 +1,8 @@
 # Path Planning UAV – Tek Dokümantasyon
 
 Bu döküman, depodaki tüm planlama bileşenlerini tek noktada toplar. Global rota üretiminden dinamik kaçışa, json konfigürasyon dosyalarından çalıştırma adımlarına kadar her şeyi bu dosyada bulabilirsiniz.
+> **Not:** CAPF, DWA, PPF ve L1 algoritmaları temizlenmiştir; aşağıdaki açıklamalar yeni algoritmalar yazılana kadar mimari düzeyde kalacaktır.
+
 
 ## 1. Algoritma Başlıkları
 
@@ -59,12 +61,12 @@ Bu döküman, depodaki tüm planlama bileşenlerini tek noktada toplar. Global r
 2. **Dinamik Kaçış Simülasyonu**: `simulate_dynamic_escape.py`
    - Global yolu yükler.
    - `static_params.json` + `hazards_cache` + `recovery_config.json` verileriyle sahneyi oluşturur.
-   - Dinamik engeli yalnızca sensör menziline girdiğinde aktif eder, CAPF kaçışını devreye sokar, ardından L1 ile global rotaya döner.
+   - Dinamik engeli yalnızca sensör menziline girdiğinde aktif eder; lokal kaçış ve geri dönüş aşamaları şu anda yer tutucu düzeyindedir.
    - Çıktılar: `sim/output/dynamic_escape.png`, `dynamic_escape_log.txt`, `dynamic_escape_path.json`, `dynamic_escape_qgc.waypoints`.
 3. **Mission Planner / ArduPilot**:
    - Oluşan `.waypoints` dosyası Mission Planner’a yüklenir.
    - ArduPilot SITL ya da gerçek araç bağlanır; telemetri akışı başlar.
-   - Mission Planner, hem global rota hem lokal kaçışın izlerini gösterir; ArduPilot tarafı `recovery_config.json` parametreleriyle L1/PPF kontrolü uygular.
+   - Mission Planner, hem global rota hem de yeni yazılacak lokal kaçış izlerini göstermeye devam eder; `recovery_config.json` içindeki değerler yer tutucu kontroller tarafından okunur.
 
 ## 3. How To Run
 

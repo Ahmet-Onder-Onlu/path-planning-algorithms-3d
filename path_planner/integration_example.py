@@ -1,12 +1,9 @@
 """
-Integration example: Complete UAV navigation pipeline with local and global planning.
+Integration example: Complete UAV navigation pipeline with cleared local/recovery logic.
 
-This example demonstrates the full pipeline:
-1. Global path planning (theta-star, D* Lite, etc.)
-2. Local collision avoidance (Dynamic APF)
-3. Recovery to global path (PPF or L1 Controller)
-
-For fixed-wing UAVs in dynamic obstacle environments.
+The architecture for local avoidance and recovery remains intact while the
+algorithmic details were intentionally stripped so the next iteration can be
+implemented cleanly.
 """
 
 from typing import List, Optional, Dict, Any, Tuple

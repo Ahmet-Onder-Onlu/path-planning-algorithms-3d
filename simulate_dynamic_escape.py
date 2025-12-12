@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline dynamic obstacle escape simulation with CAPF + L1 recovery."""
+"""Offline dynamic obstacle escape simulation with placeholder local/recovery logic."""
 
 from __future__ import annotations
 
@@ -198,8 +198,8 @@ def _plot_segments(ax, executed: List[np.ndarray], states: List[str]) -> None:
     exe = np.asarray(executed, dtype=float)
     color_map = {
         "normal": ("#1e88e5", "Global Takip"),
-        "local_avoidance": ("#d32f2f", "Lokal Kacis (CAPF)"),
-        "recovery": ("#2e7d32", "L1 Geri Donus"),
+        "local_avoidance": ("#d32f2f", "Lokal Kacis"),
+        "recovery": ("#2e7d32", "Geri Donus"),
     }
     state_norm = [str(s or "").lower() for s in states]
 
@@ -223,7 +223,8 @@ def _plot_segments(ax, executed: List[np.ndarray], states: List[str]) -> None:
         _draw_segment(key, clr, lbl)
 
 
-def _plot_escape(
+def _render_escape_axes(
+    ax,
     bounds,
     start: np.ndarray,
     goal: np.ndarray,
@@ -232,13 +233,10 @@ def _plot_escape(
     states: List[str],
     static_obstacles: Sequence[Sequence[float]],
     dynamic_obs: Dict[str, Any],
-    png_path: Path,
     view: str = "perspective",
+    show_legend: bool = True,
 ) -> None:
-    fig = plt.figure(figsize=(11, 8))
-    ax = fig.add_subplot(111, projection="3d")
     ax.set_facecolor("#f7fbff")
-
     if view == "top":
         ax.view_init(elev=90, azim=-90)
 
@@ -268,7 +266,82 @@ def _plot_escape(
     if view == "top":
         title += " (Top)"
     ax.set_title(title)
-    ax.legend(loc="upper left")
+    if show_legend:
+        ax.legend(loc="upper left")
+
+
+def _plot_escape(
+    bounds,
+    start: np.ndarray,
+    goal: np.ndarray,
+    global_path: List[np.ndarray],
+    executed: List[np.ndarray],
+    states: List[str],
+    static_obstacles: Sequence[Sequence[float]],
+    dynamic_obs: Dict[str, Any],
+    png_path: Path,
+    view: str = "perspective",
+) -> None:
+    fig = plt.figure(figsize=(11, 8))
+    ax = fig.add_subplot(111, projection="3d")
+    _render_escape_axes(
+        ax,
+        bounds,
+        start,
+        goal,
+        global_path,
+        executed,
+        states,
+        static_obstacles,
+        dynamic_obs,
+        view=view,
+    )
+    fig.tight_layout()
+    png_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(png_path, dpi=170)
+    plt.close(fig)
+
+
+def _plot_escape_with_top_view(
+    bounds,
+    start: np.ndarray,
+    goal: np.ndarray,
+    global_path: List[np.ndarray],
+    executed: List[np.ndarray],
+    states: List[str],
+    static_obstacles: Sequence[Sequence[float]],
+    dynamic_obs: Dict[str, Any],
+    png_path: Path,
+) -> None:
+    fig = plt.figure(figsize=(16, 7))
+    ax_perspective = fig.add_subplot(1, 2, 1, projection="3d")
+    ax_top = fig.add_subplot(1, 2, 2, projection="3d")
+    _render_escape_axes(
+        ax_perspective,
+        bounds,
+        start,
+        goal,
+        global_path,
+        executed,
+        states,
+        static_obstacles,
+        dynamic_obs,
+        view="perspective",
+        show_legend=True,
+    )
+    _render_escape_axes(
+        ax_top,
+        bounds,
+        start,
+        goal,
+        global_path,
+        executed,
+        states,
+        static_obstacles,
+        dynamic_obs,
+        view="top",
+        show_legend=False,
+    )
     fig.tight_layout()
     png_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(png_path, dpi=170)
@@ -423,7 +496,7 @@ def _run_simulation(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Simulate CAPF escape from a late dynamic obstacle.")
+    parser = argparse.ArgumentParser(description="Simulate dynamic obstacle escape with stubbed local planners.")
     parser.add_argument("--static-params", default="examples/static_params.json")
     parser.add_argument("--global-path", default="sim/output/dstarlite_path.json")
     parser.add_argument("--config", default="examples/recovery_config.json")
@@ -493,7 +566,7 @@ def main() -> None:
 
         suffix = "" if len(algo_modes) == 1 else f"_{algo_choice}"
         png_path = _with_suffix(Path(args.png_out), suffix)
-        _plot_escape(
+        _plot_escape_with_top_view(
             bounds,
             np.asarray(static_cfg.get("start", global_path[0]), dtype=float),
             np.asarray(static_cfg.get("goal", global_path[-1]), dtype=float),
@@ -544,15 +617,16 @@ def main() -> None:
             idx = metrics["detection_index"]
             detection_txt = f"{idx * args.dt:.0f} s"
 
-        local_label = "CAPF (APF)" if pipeline.local_algo.startswith("apf") else "Adaptive DWA"
+        algo_name = str(pipeline.local_algo or "pasif").upper()
+        local_label = f"Lokal Planlayici ({algo_name})"
         summary = "\n".join(
             [
                 "Dinamik Engel Kacis Ozeti:",
-                f"  Lokal Algoritma : {local_label}",
-                "  Geri Donus      : L1 Navigasyon",
+                f"  Lokal Planlayici: {local_label}",
+                "  Geri Donus      : Placeholder Navigasyon",
                 f"  Engel Algilama  : {detection_txt}",
                 f"  Lokal Kacis Suresi : {metrics['local_duration_s']:.1f} s",
-                f"  L1 Geri Donus Suresi : {metrics['recovery_duration_s']:.1f} s",
+                f"  Geri Donus Suresi : {metrics['recovery_duration_s']:.1f} s",
                 f"  Maksimum Sapma : {metrics['max_track_error_m']:.1f} m",
                 f"  Gorev Tamamlandi mi? : {'Evet' if metrics.get('completed') else 'Hayir'}",
             ]

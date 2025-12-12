@@ -1,28 +1,13 @@
 Graf Ozeti:
   X[0.0,10000.0]  Y[0.0,10000.0]  Z[0.0,5000.0]
-  dugum sayisi = 2000, yonlu kenar sayisi = 115483
+  dugum sayisi = 2000, yonlu kenar sayisi = 115862
   etkili r_min = 441.40 m (roll limiti 441.40 m)
-  V_stall = 21.56 m/s, phi_max icin V_stall = 23.17 m/s, kullanilan hiz = 50.00 m/s
+  V_stall = 4.03 m/s, phi_max icin V_stall = 4.33 m/s, kullanilan hiz = 50.00 m/s
   maksimum donus orani = 0.1133 rad/s
-  ornekleme zamani = 0.052 s, graf kurulumu = 3.288 s, toplam = 3.340 s
+  ornekleme zamani = 0.047 s, graf kurulumu = 3.104 s, toplam = 3.150 s
 
 Sonuclar (hesaplama suresi, toplam dugum ve kesfedilen dugum):
 Algoritma    |   Sure (s) |  Toplam Dugum (adet) |   Kesfedilen (adet) |  Yol Dugumu (adet) | Yol Uz. (m)
 ---------------------------------------------------------------------------------------------------------
-D* Lite      |      0.701 |                 2000 |                 241 |                 14 |     12068.1  (RAHATLATILDI)
-Theta*       |      0.875 |                 2000 |                 316 |                  6 |     11968.5  (RAHATLATILDI)
-
-Dinamik Engel Kacis Ozeti:
-  Lokal Algoritma : Adaptive DWA
-  Geri Donus      : L1 Navigasyon
-  Engel Algilama  : 262 s
-  Lokal Kacis Suresi : 269.0 s
-  L1 Geri Donus Suresi : 12.0 s
-  Maksimum Sapma : 61.1 m
-  Gorev Tamamlandi mi? : Hayir
-
-Lokal Algoritma Karsilastirmasi:
-  Algoritma        | Sim Sure (s) | Yol Uzunlugu (m) | Lokal Sure (s) | Geri Donus (s) | Tamamlandi
-  -----------------+--------------+------------------+----------------+----------------+-----------
-  CAPF (APF)       |        1.009 |          12034.6 |          154.0 |           11.0 |      Evet
-  Adaptive DWA     |      115.782 |          10537.0 |          269.0 |           12.0 |     Hayir
+D* Lite      |      0.933 |                 2000 |                 334 |                 15 |     13553.5  (RAHATLATILDI)
+Theta*       |      2.517 |                 2000 |                 952 |                  6 |     12029.9  (RAHATLATILDI)

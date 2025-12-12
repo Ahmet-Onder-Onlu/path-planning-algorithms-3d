@@ -1,12 +1,9 @@
 """
 Back-to-Global Module
 
-Contains algorithms for returning to global path after local collision avoidance:
-- PPF (Piecewise Potential Field): Smooth virtual vector field based recovery
-- L1 Controller: ArduPilot-style adaptive lateral navigation
-- Hierarchical Planner: Auto-selects best recovery method
-
-Both methods are optimized for fixed-wing UAVs with kinematic constraints.
+The detailed PPF/L1 recovery algorithms have been removed. The public classes
+remain as lightweight placeholders so future recovery work can plug in without
+modifying the import structure.
 """
 
 from .ppf_recovery import PPFRecoveryPlanner, PiecewisePPFSegment
