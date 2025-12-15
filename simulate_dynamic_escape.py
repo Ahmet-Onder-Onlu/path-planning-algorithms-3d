@@ -63,6 +63,17 @@ def _with_suffix(path: Path, suffix: str) -> Path:
     return path.with_name(f"{path.stem}{suffix}{path.suffix}")
 
 
+def _global_label_from_path(path_arg: str) -> str:
+    name = Path(path_arg).stem.lower()
+    if "theta" in name:
+        return "Theta*"
+    if "dstar" in name or "dstarlite" in name:
+        return "D* Lite"
+    if "rrt" in name:
+        return "RRT"
+    return "Global"
+
+
 def _load_static_obstacles(cfg: Dict[str, Any]) -> List[Any]:
     base = list(cfg.get("obstacles") or [])
     hazard_cfg = cfg.get("hazard_fetch", {}) or {}
@@ -207,13 +218,13 @@ def _draw_dynamic_cylinder(
         ax.plot([ex, ex], [ey, ey], [z0, z0 + height], color=color, linewidth=1.4, alpha=0.8)
 
 
-def _plot_segments(ax, executed: List[np.ndarray], states: List[str]) -> None:
+def _plot_segments(ax, executed: List[np.ndarray], states: List[str], global_label: str, local_label: str) -> None:
     if not executed:
         return
     exe = np.asarray(executed, dtype=float)
     color_map = {
-        "normal": ("#1e88e5", "Global Takip"),
-        "local_avoidance": ("#d32f2f", "Lokal Kacis"),
+        "normal": ("#1e88e5", f"Global Takip ({global_label})"),
+        "local_avoidance": ("#d32f2f", f"Lokal Kacis ({local_label})"),
         "recovery": ("#2e7d32", "Geri Donus"),
     }
     state_norm = [str(s or "").lower() for s in states]
@@ -250,6 +261,8 @@ def _render_escape_axes(
     dynamic_obs: Dict[str, Any],
     view: str = "perspective",
     show_legend: bool = True,
+    global_label: str = "Global",
+    local_label: str = "APF",
 ) -> None:
     ax.set_facecolor("#f7fbff")
     if view == "top":
@@ -265,8 +278,16 @@ def _render_escape_axes(
         _draw_dynamic_cylinder(ax, center[:2], radius, center[2], height)
 
     g = np.asarray(global_path, dtype=float)
-    ax.plot(g[:, 0], g[:, 1], g[:, 2], linestyle=(0, (4, 2)), color="#424242", linewidth=2.0, label="Global Yol")
-    _plot_segments(ax, executed, states)
+    ax.plot(
+        g[:, 0],
+        g[:, 1],
+        g[:, 2],
+        linestyle=(0, (4, 2)),
+        color="#424242",
+        linewidth=2.0,
+        label=f"Global Yol ({global_label})",
+    )
+    _plot_segments(ax, executed, states, global_label, local_label)
 
     ax.scatter([start[0]], [start[1]], [start[2]], s=80, c="#00695c", marker="o", edgecolors="white", label="Baslangic")
     ax.scatter([goal[0]], [goal[1]], [goal[2]], s=110, c="#6a1b9a", marker="s", edgecolors="white", label="Hedef")
@@ -277,9 +298,7 @@ def _render_escape_axes(
     ax.set_xlabel("Dogu (m)")
     ax.set_ylabel("Kuzey (m)")
     ax.set_zlabel("Yukseklik (m)")
-    title = "Global + Dinamik Engel Kacis Senaryosu"
-    if view == "top":
-        title += " (Top)"
+    title = f"Global + Dinamik Engel Kacis ({global_label} + {local_label})"
     ax.set_title(title)
     if show_legend:
         ax.legend(loc="upper left")
@@ -296,6 +315,9 @@ def _plot_escape(
     dynamic_obs: Dict[str, Any],
     png_path: Path,
     view: str = "perspective",
+    *,
+    global_label: str,
+    local_label: str,
 ) -> None:
     fig = plt.figure(figsize=(11, 8))
     ax = fig.add_subplot(111, projection="3d")
@@ -310,6 +332,9 @@ def _plot_escape(
         static_obstacles,
         dynamic_obs,
         view=view,
+        show_legend=True,
+        global_label=global_label,
+        local_label=local_label,
     )
     fig.tight_layout()
     png_path.parent.mkdir(parents=True, exist_ok=True)
@@ -327,6 +352,9 @@ def _plot_escape_with_top_view(
     static_obstacles: Sequence[Sequence[float]],
     dynamic_obs: Dict[str, Any],
     png_path: Path,
+    *,
+    global_label: str,
+    local_label: str,
 ) -> None:
     fig = plt.figure(figsize=(16, 7))
     ax_perspective = fig.add_subplot(1, 2, 1, projection="3d")
@@ -343,6 +371,8 @@ def _plot_escape_with_top_view(
         dynamic_obs,
         view="perspective",
         show_legend=True,
+        global_label=global_label,
+        local_label=local_label,
     )
     _render_escape_axes(
         ax_top,
@@ -356,6 +386,8 @@ def _plot_escape_with_top_view(
         dynamic_obs,
         view="top",
         show_legend=False,
+        global_label=global_label,
+        local_label=local_label,
     )
     fig.tight_layout()
     png_path.parent.mkdir(parents=True, exist_ok=True)
@@ -515,15 +547,16 @@ def main() -> None:
     recovery_cfg = _load_json(Path(args.config))
     all_obstacles = _load_static_obstacles(static_cfg)
     global_path = _load_path(Path(args.global_path))
+    global_label = _global_label_from_path(args.global_path)
 
     local_cfg = recovery_cfg.get("local_avoidance", {}) or {}
-    algo_selection = str(local_cfg.get("algorithm", "apf")).lower()
+    algo_selection = str(local_cfg.get("algorithm", "ctga")).lower()
     if algo_selection == "both":
-        algo_modes = ["apf", "dwa"]
-    elif algo_selection in ("apf", "dwa"):
+        algo_modes = ["ctga"]
+    elif algo_selection in ("ctga",):
         algo_modes = [algo_selection]
     else:
-        algo_modes = ["apf"]
+        algo_modes = ["ctga"]
 
     bounds = static_cfg.get("map_bounds") or [[0, 10000], [0, 10000], [0, 5000]]
     corridor_half_width = _corridor_half_width(static_cfg)
@@ -542,6 +575,12 @@ def main() -> None:
             config_overrides=overrides,
             corridor_half_width_m=corridor_half_width,
         )
+        if pipeline.local_algo in ("ctga", "ctga + l1"):
+            plot_local_label = "CTGA + L1"
+        elif pipeline.local_algo:
+            plot_local_label = pipeline.local_algo.upper()
+        else:
+            plot_local_label = "Lokal"
         dyn_cfg = pipeline.dynamic_cfg.get("obstacle", {}) if pipeline.dynamic_cfg else {}
 
         t_run0 = time.perf_counter()
@@ -570,6 +609,8 @@ def main() -> None:
             all_obstacles,
             dyn_cfg,
             png_path,
+            global_label=global_label,
+            local_label=plot_local_label,
         )
         top_png_path = None
         if add_top_view:
@@ -585,6 +626,8 @@ def main() -> None:
                 dyn_cfg,
                 top_png_path,
                 view="top",
+                global_label=global_label,
+                local_label=plot_local_label,
             )
 
         path_out = _with_suffix(Path(args.path_out), suffix)
@@ -611,8 +654,7 @@ def main() -> None:
             idx = metrics["detection_index"]
             detection_txt = f"{idx * args.dt:.0f} s"
 
-        algo_name = str(pipeline.local_algo or "pasif").upper()
-        local_label = f"Lokal Planlayici ({algo_name})"
+        local_label = f"Lokal Planlayici ({plot_local_label})"
         summary = "\n".join(
             [
                 "Dinamik Engel Kacis Ozeti:",

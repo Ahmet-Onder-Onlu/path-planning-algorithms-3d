@@ -1,53 +1,29 @@
 """
-Hierarchical recovery orchestrator.
+Hierarchical recovery orchestrator placeholder.
 
-The helper glues together the local avoidance planner (APF/DWA) with the L1
-based recovery planner.  It can be reused by unit tests as well as the offline
-simulation driver to keep the state transitions in a single location.
+Legacy releases bundled several local avoidance algorithms (APF, DWA, etc.)
+under a single interface.  Those implementations have been removed in favour of
+the CTGA + L1 workflow, but the module remains so that external imports do not
+break.  It simply forwards recovery planning to an ``L1RecoveryPlanner``.
 """
 
 from __future__ import annotations
 
-from typing import Iterable, Optional, Sequence
+from dataclasses import dataclass
+from typing import Optional, Sequence
 
-from path_planner.local_planner.apf_local_planner import APFLocalPlanner, ObstacleState
-from path_planner.local_planner.adaptive_dwa import AdaptiveDWAPlanner
 from path_planner.back_to_global.l1_controller import L1RecoveryPlanner, L1Command
 
 
+@dataclass
 class HierarchicalRecoveryPlanner:
-    """Manages transitions between global, local avoidance and recovery modes."""
+    """Slim wrapper that preserves the historical API surface."""
 
-    def __init__(
-        self,
-        *,
-        local_planner: Optional[APFLocalPlanner] = None,
-        dwa_planner: Optional[AdaptiveDWAPlanner] = None,
-        recovery_planner: Optional[L1RecoveryPlanner] = None,
-    ) -> None:
-        self.local_planner = local_planner
-        self.dwa_planner = dwa_planner
-        self.recovery_planner = recovery_planner
-        self.state = "normal"
+    recovery_planner: Optional[L1RecoveryPlanner] = None
+    state: str = "normal"
 
     def set_state(self, state: str) -> None:
         self.state = state
-
-    def plan_local(
-        self,
-        position: Sequence[float],
-        velocity: Sequence[float],
-        heading: float,
-        obstacles: Iterable[ObstacleState],
-        *,
-        dt: float = 1.0,
-    ):
-        if self.local_planner is not None:
-            return self.local_planner.plan(position, velocity, heading, obstacles, dt=dt)
-        if self.dwa_planner is not None:
-            cmd = self.dwa_planner.plan(position, velocity, dt=dt)
-            return cmd
-        raise RuntimeError("No local planner configured.")
 
     def plan_recovery(self, position: Sequence[float], velocity: Sequence[float]) -> L1Command:
         if self.recovery_planner is None:
@@ -64,8 +40,6 @@ class HierarchicalRecoveryPlanner:
         self.state = "recovery"
 
     def current_target(self):
-        if self.state == "local_avoidance" and self.local_planner:
-            return getattr(self.local_planner, "_target", None)
-        if self.state == "recovery" and self.recovery_planner:
+        if self.recovery_planner:
             return self.recovery_planner.current_target()
         return None

@@ -19,13 +19,6 @@ from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
-from path_planner.local_planner import (
-    AdaptiveDWAPlanner,
-    DynamicAPFPlanner,
-    ObstacleState,
-    boxes_to_obstacles,
-    dynamic_dict_to_obstacle,
-)
 from path_planner.back_to_global import L1RecoveryPlanner
 from path_planner.utils import min_turn_radius_from_roll
 
@@ -59,16 +52,16 @@ class IntegratedUAVNavigationPipeline:
         if corridor_half_width_m is not None:
             self.corridor_half_width = float(corridor_half_width_m)
         self.local_cfg = cfg.get("local_avoidance", {}) or {}
-        self.local_algo = str(self.local_cfg.get("algorithm", "apf")).lower()
+        self.local_algo = str(self.local_cfg.get("algorithm", "ctga")).lower()
         self.dynamic_cfg = cfg.get("dynamic", {}) or {}
         self.nav_state = "normal"
-        self.dynamic_obstacle = dynamic_dict_to_obstacle(self.dynamic_cfg.get("obstacle"))
+        self.dynamic_obstacle = self._parse_dynamic_obstacle(self.dynamic_cfg.get("obstacle"))
         self.dynamic_enabled = bool(self.dynamic_cfg.get("enabled", False)) and self.dynamic_obstacle is not None
         self._dynamic_position = (
-            self.dynamic_obstacle.position.copy() if self.dynamic_obstacle is not None else None
+            self.dynamic_obstacle["position"].copy() if self.dynamic_obstacle is not None else None
         )
         self._dynamic_velocity = (
-            self.dynamic_obstacle.velocity.copy() if self.dynamic_obstacle is not None else None
+            self.dynamic_obstacle["velocity"].copy() if self.dynamic_obstacle is not None else None
         )
         self.detection_range = float(self.dynamic_cfg.get("detection_range_m", 1500.0))
         self.safety_radius = float(self.dynamic_cfg.get("safety_radius_m", 350.0))
@@ -78,8 +71,6 @@ class IntegratedUAVNavigationPipeline:
         )
         self.local_target_index = len(self.global_path) - 1
         self.rejoin_index = self._infer_rejoin_index()
-        self.local_planner = self._build_local_planner()
-        self.dwa_planner = self._build_dwa_planner()
         self.recovery_planner = L1RecoveryPlanner(
             l1_distance=float(self.local_cfg.get("recovery_l1_distance_m", 200.0)),
             max_bank_deg=float(self.pipeline_cfg.get("max_roll_deg", 35.0)),
@@ -91,7 +82,16 @@ class IntegratedUAVNavigationPipeline:
             max_bank_deg=float(self.pipeline_cfg.get("max_roll_deg", 35.0)),
             cruise_speed=self.cruise_speed,
         )
+        self.local_clearance_margin = float(self.local_cfg.get("ctga_static_margin_m", 120.0))
+        self.ctga_dynamic_margin = float(
+            self.local_cfg.get(
+                "ctga_dynamic_margin_m",
+                min(self.safety_radius, 180.0),
+            )
+        )
         self.local_path: Optional[np.ndarray] = None
+        self._ctga_release_radius: Optional[float] = None
+        self._current_ctga_radius: Optional[float] = None
         self._last_threat = {"risk": False, "distance": float("inf"), "tcpa": float("inf"), "detected": False}
 
     # ------------------------------------------------------------------ utils
@@ -124,39 +124,32 @@ class IntegratedUAVNavigationPipeline:
     def _current_waypoint(self) -> np.ndarray:
         return self.global_path[min(self.current_waypoint_idx, len(self.global_path) - 1)]
 
-    def _build_local_planner(self) -> Optional[DynamicAPFPlanner]:
-        if self.local_algo != "apf":
+    @staticmethod
+    def _parse_dynamic_obstacle(cfg: Optional[dict]):
+        if not cfg:
             return None
-        influence = float(self.local_cfg.get("influence_distance_m", self.detection_range))
-        planner = DynamicAPFPlanner(
-            attractive_gain=float(self.local_cfg.get("k_att", 1.0)),
-            repulsive_gain=float(self.local_cfg.get("k_rep", 14.0)),
-            direction_gamma=float(self.local_cfg.get("gamma", 2.4)),
-            velocity_gain=float(self.local_cfg.get("k_vel", 1.5)),
-            influence_distance=influence,
-            max_speed=self.cruise_speed,
-            max_roll_deg=float(self.pipeline_cfg.get("max_roll_deg", 35.0)),
-            corridor_path=self.global_path_np,
-            corridor_half_width=self.corridor_half_width,
-        )
-        planner.set_target(self.global_path[-1])
-        return planner
-
-    def _build_dwa_planner(self) -> Optional[AdaptiveDWAPlanner]:
-        if self.local_algo != "dwa":
-            return None
-        planner = AdaptiveDWAPlanner(max_speed=self.cruise_speed)
-        planner.set_target(self.global_path[-1])
-        return planner
+        center = np.asarray(cfg.get("position_enu", [0.0, 0.0, 0.0]), dtype=float)
+        radius = float(cfg.get("radius_m", 200.0))
+        height = float(cfg.get("height_m", 0.0))
+        speed = float(cfg.get("speed_mps", 0.0))
+        heading = math.radians(float(cfg.get("heading_deg", 0.0)))
+        climb = float(cfg.get("climb_rate_mps", 0.0))
+        velocity = np.array([speed * math.cos(heading), speed * math.sin(heading), climb], dtype=float)
+        return {
+            "position": center,
+            "radius": radius,
+            "height": height,
+            "velocity": velocity,
+        }
 
     def _infer_rejoin_index(self) -> int:
         if not self.dynamic_enabled or self.dynamic_obstacle is None:
             return len(self.global_path) - 1
-        center_xy = self.dynamic_obstacle.position[:2]
+        center_xy = self.dynamic_obstacle["position"][:2]
         xy = self.global_path_np[:, :2]
         distances = np.linalg.norm(xy - center_xy, axis=1)
         closest_idx = int(np.argmin(distances))
-        safety_margin = self.dynamic_obstacle.radius + self.safety_radius + max(self.corridor_half_width, 100.0)
+        safety_margin = self.dynamic_obstacle["radius"] + self.safety_radius + max(self.corridor_half_width, 100.0)
         for idx in range(closest_idx, len(self.global_path)):
             if distances[idx] >= safety_margin:
                 return idx
@@ -171,27 +164,6 @@ class IntegratedUAVNavigationPipeline:
             return
         self._dynamic_position = self._dynamic_position + self._dynamic_velocity * float(dt)
 
-    def _current_dynamic_obstacle(self) -> Optional[ObstacleState]:
-        if not self.dynamic_enabled or self.dynamic_obstacle is None:
-            return None
-        pos = (
-            np.asarray(self._dynamic_position, dtype=float)
-            if self._dynamic_position is not None
-            else self.dynamic_obstacle.position
-        )
-        vel = (
-            np.asarray(self._dynamic_velocity, dtype=float)
-            if self._dynamic_velocity is not None
-            else self.dynamic_obstacle.velocity
-        )
-        return ObstacleState(
-            position=pos.copy(),
-            radius=self.dynamic_obstacle.radius,
-            height=self.dynamic_obstacle.height,
-            velocity=vel.copy(),
-            weight=self.dynamic_obstacle.weight,
-        )
-
     def _distance_to_target(self, position: np.ndarray, target: np.ndarray) -> float:
         return float(np.linalg.norm(np.asarray(target, dtype=float) - np.asarray(position, dtype=float)))
 
@@ -201,10 +173,14 @@ class IntegratedUAVNavigationPipeline:
         dyn_pos = (
             np.asarray(self._dynamic_position, dtype=float)
             if self._dynamic_position is not None
-            else self.dynamic_obstacle.position
+            else self.dynamic_obstacle["position"]
         )
         rel_xy = dyn_pos[:2] - position[:2]
         distance_xy = float(np.linalg.norm(rel_xy))
+        if self._ctga_release_radius is not None:
+            if distance_xy <= self._ctga_release_radius:
+                return {"risk": False, "distance": distance_xy, "tcpa": float("inf"), "detected": False}
+            self._ctga_release_radius = None
         detected = distance_xy <= self.detection_range
         rel_vel_xy = (
             np.asarray(self._dynamic_velocity, dtype=float)[:2]
@@ -218,9 +194,10 @@ class IntegratedUAVNavigationPipeline:
         tcpa_eff = np.clip(tcpa, 0.0, self.tcpa_horizon)
         closest_vec = rel_xy + rel_vel_xy * tcpa_eff
         cpa_distance = float(np.linalg.norm(closest_vec))
-        radius = float(self.dynamic_obstacle.radius)
-        avoid_radius = radius + self.safety_radius
-        height = float(self.dynamic_obstacle.height or 0.0)
+        radius = float(self.dynamic_obstacle["radius"])
+        avoid_radius = radius + max(120.0, 0.6 * self.safety_radius)
+        hard_radius = radius + 25.0
+        height = float(self.dynamic_obstacle["height"] or 0.0)
         if height <= 0.0:
             inside_height = True
         else:
@@ -228,9 +205,9 @@ class IntegratedUAVNavigationPipeline:
             z_min = dyn_pos[2] - half_h - 5.0
             z_max = dyn_pos[2] + half_h + 5.0
             inside_height = z_min <= position[2] <= z_max
-        risk = detected and inside_height and (
-            distance_xy <= avoid_radius or (0.0 <= tcpa <= self.tcpa_horizon and cpa_distance <= avoid_radius)
-        )
+        projected = 0.0 <= tcpa <= self.tcpa_horizon and cpa_distance <= avoid_radius
+        distance_trigger = distance_xy <= hard_radius
+        risk = detected and inside_height and (distance_trigger or projected)
         return {"risk": bool(risk), "distance": distance_xy, "tcpa": tcpa, "detected": detected}
 
     @staticmethod
@@ -269,14 +246,47 @@ class IntegratedUAVNavigationPipeline:
             diff = 1e-3
         return -diff
 
-    def _build_ctga_path(self, position: np.ndarray, velocity: np.ndarray) -> Optional[np.ndarray]:
+    def _cylinder_obstacles(self, static_boxes: Optional[Sequence[Sequence[float]]]) -> List[Tuple[np.ndarray, float]]:
+        cylinders: List[Tuple[np.ndarray, float]] = []
+        for box in static_boxes or []:
+            arr = np.asarray(box, dtype=float).reshape(-1)
+            if arr.size < 6:
+                continue
+            xmin, ymin, _, xmax, ymax, _ = arr[:6]
+            center = np.array([(xmin + xmax) * 0.5, (ymin + ymax) * 0.5], dtype=float)
+            radius = 0.5 * math.hypot(xmax - xmin, ymax - ymin)
+            cylinders.append((center, radius))
+        return cylinders
+
+    def _ctga_path_clear(self, path_points: np.ndarray, static_boxes: Optional[Sequence[Sequence[float]]]) -> bool:
+        if path_points is None:
+            return False
+        pts = np.asarray(path_points, dtype=float)
+        cylinders = self._cylinder_obstacles(static_boxes)
+        if not cylinders:
+            return True
+        clearance = self.local_clearance_margin
+        for pt in pts:
+            for center, radius in cylinders:
+                dist = float(np.linalg.norm(pt[:2] - center))
+                if dist <= radius + clearance:
+                    return False
+        return True
+
+    def _build_ctga_path(
+        self,
+        position: np.ndarray,
+        velocity: np.ndarray,
+        static_boxes: Optional[Sequence[Sequence[float]]],
+    ) -> Optional[np.ndarray]:
         if not self.dynamic_enabled or self.dynamic_obstacle is None:
             return None
-        center = np.asarray(self.dynamic_obstacle.position[:2], dtype=float)
+        center = np.asarray(self.dynamic_obstacle["position"][:2], dtype=float)
         rejoin = self._rejoin_target()
         target_xy = np.asarray(rejoin[:2], dtype=float)
         start_xy = np.asarray(position[:2], dtype=float)
-        radius_follow = max(float(self.dynamic_obstacle.radius) + self.safety_radius, self.turn_radius_min)
+        radius_follow = max(float(self.dynamic_obstacle["radius"]) + self.ctga_dynamic_margin, self.turn_radius_min + 25.0)
+        self._current_ctga_radius = radius_follow
         vel_xy = np.asarray(velocity[:2], dtype=float)
         if np.linalg.norm(vel_xy) < 1e-3:
             vel_xy = target_xy - start_xy
@@ -312,24 +322,29 @@ class IntegratedUAVNavigationPipeline:
             path_points.append(np.array([xy[0], xy[1], z], dtype=float))
         path_points.append(np.array([exit_point[0], exit_point[1], exit_z], dtype=float))
         path_points.append(rejoin.copy())
-        return np.asarray(path_points, dtype=float)
+        path = np.asarray(path_points, dtype=float)
+        if not self._ctga_path_clear(path, static_boxes):
+            return None
+        return path
 
-    def _enter_local_mode(self, position: np.ndarray, velocity: np.ndarray) -> None:
+    def _enter_local_mode(
+        self,
+        position: np.ndarray,
+        velocity: np.ndarray,
+        static_boxes: Optional[Sequence[Sequence[float]]] = None,
+    ) -> None:
         if self.nav_state == "local_avoidance":
             return
         self.nav_state = "local_avoidance"
         self.local_target_index = max(self.rejoin_index, self.current_waypoint_idx + 1)
         target = self._rejoin_target()
-        if self.local_planner is not None:
-            self.local_planner.set_target(target)
-        if self.dwa_planner is not None:
-            self.dwa_planner.set_target(target)
-        self.local_path = self._build_ctga_path(position, velocity)
-        if self.local_path is not None and len(self.local_path) >= 2:
-            self.local_guidance.set_path(self.local_path)
-            self.local_guidance.set_target_index(0)
-        else:
-            self.local_path = None
+        self.local_path = self._build_ctga_path(position, velocity, static_boxes)
+        if self.local_path is None or len(self.local_path) < 2:
+            fallback = np.vstack([position, self._rejoin_target()])
+            self.local_path = np.asarray(fallback, dtype=float)
+        self.local_guidance.set_path(self.local_path)
+        self.local_guidance.set_target_index(0)
+        self._ctga_release_radius = None
 
     def _enter_recovery_mode(self) -> None:
         if self.nav_state == "recovery":
@@ -339,11 +354,15 @@ class IntegratedUAVNavigationPipeline:
         self.local_path = None
         self.local_guidance.set_path(None)
 
-    def _complete_recovery(self) -> None:
+    def _complete_recovery(self, ctga_finished: bool = False) -> None:
         self.nav_state = "normal"
         self.current_waypoint_idx = max(self.current_waypoint_idx, self.local_target_index)
         self.local_path = None
         self.local_guidance.set_path(None)
+        if ctga_finished and self._current_ctga_radius is not None:
+            self._ctga_release_radius = self._current_ctga_radius + 30.0
+        else:
+            self._ctga_release_radius = None
 
     def _plan_normal(
         self, position: np.ndarray, velocity: np.ndarray, heading: float
@@ -372,30 +391,16 @@ class IntegratedUAVNavigationPipeline:
         obstacles: Optional[Sequence[Sequence[float]]],
         dt: float,
     ) -> tuple[np.ndarray, float, float, np.ndarray, float]:
-        if self.local_path is not None:
-            cmd = self.local_guidance.plan(position, velocity)
-            waypoint = cmd.target
-            self.local_guidance.advance_if_reached(position, self.waypoint_radius * 0.8)
-            dist = self._distance_to_target(position, waypoint)
-            return cmd.velocity, cmd.heading, cmd.roll, waypoint, dist
-        static_obs = boxes_to_obstacles(obstacles or [])
-        dyn_obs = self._current_dynamic_obstacle()
-        dyn_list = [dyn_obs] if dyn_obs is not None else []
-        target = self._rejoin_target()
-        if self.local_planner is not None:
-            cmd = self.local_planner.plan_with_sets(position, velocity, heading, static_obs, dyn_list, dt=dt)
-            vel_cmd = cmd.velocity
-            heading_cmd = cmd.heading
-            roll_cmd = cmd.roll
-        elif self.dwa_planner is not None:
-            dwa_cmd = self.dwa_planner.plan(position, velocity, dt=dt)
-            vel_cmd = dwa_cmd.velocity
-            heading_cmd = dwa_cmd.heading
-            roll_cmd = 0.0
-        else:
-            vel_cmd, heading_cmd, roll_cmd, _, _ = self._plan_normal(position, velocity, heading)
-        dist = self._distance_to_target(position, target)
-        return vel_cmd, heading_cmd, roll_cmd, target, dist
+        if self.local_path is None or len(self.local_path) < 2:
+            fallback = np.vstack([position, self._rejoin_target()])
+            self.local_path = np.asarray(fallback, dtype=float)
+            self.local_guidance.set_path(self.local_path)
+            self.local_guidance.set_target_index(0)
+        cmd = self.local_guidance.plan(position, velocity)
+        waypoint = cmd.target
+        self.local_guidance.advance_if_reached(position, self.waypoint_radius * 0.8)
+        dist = self._distance_to_target(position, waypoint)
+        return cmd.velocity, cmd.heading, cmd.roll, waypoint, dist
 
     def _plan_recovery(
         self, position: np.ndarray, velocity: np.ndarray
@@ -422,11 +427,11 @@ class IntegratedUAVNavigationPipeline:
         self._update_dynamic_position(dt)
         threat = self._evaluate_dynamic_threat(pos, vel)
         if threat["risk"]:
-            self._enter_local_mode(pos, vel)
+            self._enter_local_mode(pos, vel, obstacles)
         elif self.nav_state == "local_avoidance":
             if self.local_path is not None:
                 if self.local_guidance.is_finished():
-                    self._enter_recovery_mode()
+                    self._complete_recovery(ctga_finished=True)
             elif not threat["detected"]:
                 self._enter_recovery_mode()
         if self.nav_state == "recovery":

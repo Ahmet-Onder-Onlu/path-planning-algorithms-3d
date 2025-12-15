@@ -4,13 +4,15 @@
     "waypoint_radius": 60.0
   },
   "local_avoidance": {
-    "algorithm": "apf",
+    "algorithm": "ctga",
     "k_att": 1.0,
     "k_rep": 18.0,
     "gamma": 2.6,
     "k_vel": 1.45,
     "influence_distance_m": 1800.0,
-    "recovery_l1_distance_m": 220.0
+    "recovery_l1_distance_m": 220.0,
+    "ctga_dynamic_margin_m": 160.0,
+    "ctga_static_margin_m": 120.0
   },
   "dynamic": {
     "enabled": true,
@@ -18,8 +20,8 @@
     "safety_radius_m": 450.0,
     "tcpa_horizon_s": 75.0,
     "obstacle": {
-      "position_enu": [7494.494, 6647.083, 0.0],
-      "radius_m": 200.0,
+      "position_enu": [8669.143, 6892.858, 0.0],
+      "radius_m": 100.0,
       "height_m": 3100.0,
       "speed_mps": 0.0,
       "heading_deg": 0.0,
