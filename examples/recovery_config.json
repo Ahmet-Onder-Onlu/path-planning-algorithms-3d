@@ -4,15 +4,28 @@
     "waypoint_radius": 60.0
   },
   "local_avoidance": {
-    "algorithm": "ctga",
-    "k_att": 1.0,
-    "k_rep": 18.0,
-    "gamma": 2.6,
-    "k_vel": 1.45,
-    "influence_distance_m": 1800.0,
+    "algorithm": "ssadwa",
     "recovery_l1_distance_m": 220.0,
     "ctga_dynamic_margin_m": 160.0,
-    "ctga_static_margin_m": 120.0
+    "ctga_static_margin_m": 120.0,
+    "ssadwa": {
+      "max_speed_mps": 50.0,
+      "min_speed_mps": 18.0,
+      "max_yaw_rate_deg": 48.0,
+      "max_accel_mps2": 10.0,
+      "max_yaw_accel_deg_s2": 55.0,
+      "sampling_horizon_s": 3.2,
+      "sampling_dt_s": 0.2,
+      "velocity_resolution": 2.5,
+      "yaw_resolution_deg": 5.0,
+      "density_radius_m": 900.0,
+      "obstacle_density_threshold": 0.25,
+      "target_slowdown_dist_m": 420.0,
+      "window_density_scale": 0.6,
+      "window_target_scale": 0.7,
+      "ssa_population": 12,
+      "ssa_iterations": 12
+    }
   },
   "dynamic": {
     "enabled": true,

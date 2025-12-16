@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional, Sequence
 import numpy as np
 
 from path_planner.back_to_global import L1RecoveryPlanner
+from path_planner.local_planner import SSADWAPlanner
 from path_planner.utils import min_turn_radius_from_roll
 
 
@@ -53,6 +54,7 @@ class IntegratedUAVNavigationPipeline:
             self.corridor_half_width = float(corridor_half_width_m)
         self.local_cfg = cfg.get("local_avoidance", {}) or {}
         self.local_algo = str(self.local_cfg.get("algorithm", "ctga")).lower()
+        self.ssadwa_planner: Optional[SSADWAPlanner] = None
         self.dynamic_cfg = cfg.get("dynamic", {}) or {}
         self.nav_state = "normal"
         self.dynamic_obstacle = self._parse_dynamic_obstacle(self.dynamic_cfg.get("obstacle"))
@@ -102,6 +104,8 @@ class IntegratedUAVNavigationPipeline:
         self._ctga_release_radius: Optional[float] = None
         self._current_ctga_radius: Optional[float] = None
         self._last_threat = {"risk": False, "distance": float("inf"), "tcpa": float("inf"), "detected": False}
+        if self.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window"):
+            self.ssadwa_planner = self._build_ssadwa()
 
     # ------------------------------------------------------------------ utils
     def _load_config(self, config_file: Optional[str]) -> ConfigDict:
@@ -129,6 +133,31 @@ class IntegratedUAVNavigationPipeline:
             "local_avoidance": {"algorithm": "apf"},
             "dynamic": {},
         }
+
+    def _build_ssadwa(self) -> SSADWAPlanner:
+        cfg = self.local_cfg.get("ssadwa", {}) if isinstance(self.local_cfg, dict) else {}
+        cfg = cfg or self.local_cfg or {}
+        max_speed = float(cfg.get("max_speed_mps", self.cruise_speed))
+        min_speed = float(cfg.get("min_speed_mps", max(8.0, 0.35 * self.cruise_speed)))
+        return SSADWAPlanner(
+            max_speed=max_speed,
+            min_speed=min_speed,
+            max_yaw_rate=math.radians(float(cfg.get("max_yaw_rate_deg", 45.0))),
+            max_accel=float(cfg.get("max_accel_mps2", 8.0)),
+            max_yaw_accel=math.radians(float(cfg.get("max_yaw_accel_deg_s2", 45.0))),
+            safety_radius=float(self.dynamic_cfg.get("safety_radius_m", self.safety_radius)),
+            horizon_s=float(cfg.get("horizon_s", cfg.get("sampling_horizon_s", 3.0))),
+            step_s=float(cfg.get("step_s", cfg.get("sampling_dt_s", 0.2))),
+            density_threshold=float(cfg.get("obstacle_density_threshold", 0.25)),
+            target_slowdown_dist=float(cfg.get("target_slowdown_dist_m", 400.0)),
+            density_scale=float(cfg.get("window_density_scale", 0.6)),
+            target_scale=float(cfg.get("window_target_scale", 0.7)),
+            base_vel_resolution=float(cfg.get("velocity_resolution", cfg.get("base_velocity_resolution", 3.0))),
+            base_yaw_resolution=math.radians(float(cfg.get("yaw_resolution_deg", 6.0))),
+            density_radius=float(cfg.get("density_radius_m", 800.0)),
+            ssa_population=int(cfg.get("ssa_population", 12)),
+            ssa_iterations=int(cfg.get("ssa_iterations", 10)),
+        )
 
     def _current_waypoint(self) -> np.ndarray:
         return self.global_path[min(self.current_waypoint_idx, len(self.global_path) - 1)]
@@ -472,6 +501,11 @@ class IntegratedUAVNavigationPipeline:
             return
         self.nav_state = "local_avoidance"
         self.local_target_index = max(self.rejoin_index, self.current_waypoint_idx + 1)
+        if self.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window"):
+            self.local_path = None
+            self.local_guidance.set_path(None)
+            self._ctga_release_radius = None
+            return
         target = self._rejoin_target()
         self.local_path = self._build_ctga_path(position, velocity, static_boxes, threat)
         if self.local_path is None or len(self.local_path) < 2:
@@ -525,7 +559,10 @@ class IntegratedUAVNavigationPipeline:
         heading: float,
         obstacles: Optional[Sequence[Sequence[float]]],
         dt: float,
+        threat: Optional[Dict[str, Any]] = None,
     ) -> tuple[np.ndarray, float, float, np.ndarray, float]:
+        if self.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window"):
+            return self._plan_local_ssadwa(position, velocity, heading, obstacles, dt, threat)
         if self.local_path is None or len(self.local_path) < 2:
             fallback = np.vstack([position, self._rejoin_target()])
             self.local_path = np.asarray(fallback, dtype=float)
@@ -536,6 +573,38 @@ class IntegratedUAVNavigationPipeline:
         self.local_guidance.advance_if_reached(position, self.waypoint_radius * 0.8)
         dist = self._distance_to_target(position, waypoint)
         return cmd.velocity, cmd.heading, cmd.roll, waypoint, dist
+
+    def _plan_local_ssadwa(
+        self,
+        position: np.ndarray,
+        velocity: np.ndarray,
+        heading: float,
+        obstacles: Optional[Sequence[Sequence[float]]],
+        dt: float,
+        threat: Optional[Dict[str, Any]] = None,
+    ) -> tuple[np.ndarray, float, float, np.ndarray, float]:
+        if self.ssadwa_planner is None:
+            self.ssadwa_planner = self._build_ssadwa()
+        goal = self._rejoin_target()
+        cmd = self.ssadwa_planner.plan(
+            position,
+            velocity,
+            heading,
+            goal,
+            obstacles or [],
+            self.get_dynamic_state(),
+            threat,
+            dt,
+        )
+        waypoint = np.asarray(cmd.get("lookahead_target", goal), dtype=float)
+        dist = self._distance_to_target(position, waypoint)
+        return (
+            np.asarray(cmd["velocity"], dtype=float),
+            float(cmd["heading"]),
+            float(cmd.get("roll", 0.0)),
+            waypoint,
+            dist,
+        )
 
     def _plan_recovery(
         self, position: np.ndarray, velocity: np.ndarray
@@ -574,7 +643,9 @@ class IntegratedUAVNavigationPipeline:
                 self._complete_recovery()
 
         if self.nav_state == "local_avoidance":
-            vel_cmd, heading_cmd, roll_cmd, waypoint, dist = self._plan_local(pos, vel, uav_heading, obstacles, dt)
+            vel_cmd, heading_cmd, roll_cmd, waypoint, dist = self._plan_local(
+                pos, vel, uav_heading, obstacles, dt, threat
+            )
         elif self.nav_state == "recovery":
             vel_cmd, heading_cmd, roll_cmd, waypoint, dist = self._plan_recovery(pos, vel)
         else:

@@ -761,8 +761,8 @@ def main() -> None:
     local_cfg = recovery_cfg.get("local_avoidance", {}) or {}
     algo_selection = str(local_cfg.get("algorithm", "ctga")).lower()
     if algo_selection == "both":
-        algo_modes = ["ctga"]
-    elif algo_selection in ("ctga",):
+        algo_modes = ["ctga", "ssadwa"]
+    elif algo_selection in ("ctga", "ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window"):
         algo_modes = [algo_selection]
     else:
         algo_modes = ["ctga"]
@@ -786,6 +786,8 @@ def main() -> None:
         )
         if pipeline.local_algo in ("ctga", "ctga + l1"):
             plot_local_label = "CTGA + L1"
+        elif pipeline.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window"):
+            plot_local_label = "SSADWA (CPA+DWA)"
         elif pipeline.local_algo:
             plot_local_label = pipeline.local_algo.upper()
         else:

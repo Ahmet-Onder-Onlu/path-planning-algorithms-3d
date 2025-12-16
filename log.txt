@@ -13,15 +13,15 @@ D* Lite      |      0.344 |                 2000 |                 142 |        
 Theta*       |      1.664 |                 2000 |                 625 |                  5 |     11855.4  (RAHATLATILDI)
 
 Dinamik Engel Kacis Ozeti:
-  Lokal Planlayici: Lokal Planlayici (CTGA + L1)
+  Lokal Planlayici: Lokal Planlayici (SSADWA (CPA+DWA))
   Geri Donus      : Placeholder Navigasyon
   Engel Algilama  : 254 s
-  Lokal Kacis Suresi : 90.0 s
-  Geri Donus Suresi : 0.0 s
-  Maksimum Sapma : 486.4 m
+  Lokal Kacis Suresi : 28.0 s
+  Geri Donus Suresi : 42.0 s
+  Maksimum Sapma : 397.2 m
   Gorev Tamamlandi mi? : Evet
 
 Lokal Algoritma Karsilastirmasi:
   Algoritma        | Sim Sure (s) | Yol Uzunlugu (m) | Lokal Sure (s) | Geri Donus (s) | Tamamlandi
   -----------------+--------------+------------------+----------------+----------------+-----------
-  Lokal Planlayici (CTGA + L1) |        0.017 |          21450.0 |           90.0 |            0.0 |      Evet
+  Lokal Planlayici (SSADWA (CPA+DWA)) |        1.493 |          19319.6 |           28.0 |           42.0 |      Evet
