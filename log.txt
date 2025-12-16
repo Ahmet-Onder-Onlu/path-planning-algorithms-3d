@@ -1,27 +1,27 @@
 Graf Ozeti:
   X[0.0,10000.0]  Y[0.0,10000.0]  Z[0.0,5000.0]
-  dugum sayisi = 2000, yonlu kenar sayisi = 116107
+  dugum sayisi = 2000, yonlu kenar sayisi = 116680
   etkili r_min = 441.40 m (roll limiti 441.40 m)
   V_stall = 21.56 m/s, phi_max icin V_stall = 23.17 m/s, kullanilan hiz = 50.00 m/s
   maksimum donus orani = 0.1133 rad/s
-  ornekleme zamani = 0.045 s, graf kurulumu = 3.017 s, toplam = 3.062 s
+  ornekleme zamani = 0.046 s, graf kurulumu = 2.927 s, toplam = 2.973 s
 
 Sonuclar (hesaplama suresi, toplam dugum ve kesfedilen dugum):
 Algoritma    |   Sure (s) |  Toplam Dugum (adet) |   Kesfedilen (adet) |  Yol Dugumu (adet) | Yol Uz. (m)
 ---------------------------------------------------------------------------------------------------------
-D* Lite      |      0.960 |                 2000 |                 352 |                 16 |     12344.0  (RAHATLATILDI)
-Theta*       |      3.003 |                 2000 |                1161 |                  5 |     12157.2  (RAHATLATILDI)
+D* Lite      |      0.344 |                 2000 |                 142 |                 12 |     12100.9  (RAHATLATILDI)
+Theta*       |      1.664 |                 2000 |                 625 |                  5 |     11855.4  (RAHATLATILDI)
 
 Dinamik Engel Kacis Ozeti:
   Lokal Planlayici: Lokal Planlayici (CTGA + L1)
   Geri Donus      : Placeholder Navigasyon
-  Engel Algilama  : 354 s
-  Lokal Kacis Suresi : 36.0 s
+  Engel Algilama  : 254 s
+  Lokal Kacis Suresi : 90.0 s
   Geri Donus Suresi : 0.0 s
-  Maksimum Sapma : 412.1 m
+  Maksimum Sapma : 486.4 m
   Gorev Tamamlandi mi? : Evet
 
 Lokal Algoritma Karsilastirmasi:
   Algoritma        | Sim Sure (s) | Yol Uzunlugu (m) | Lokal Sure (s) | Geri Donus (s) | Tamamlandi
   -----------------+--------------+------------------+----------------+----------------+-----------
-  Lokal Planlayici (CTGA + L1) |        0.012 |          19600.0 |           36.0 |            0.0 |      Evet
+  Lokal Planlayici (CTGA + L1) |        0.017 |          21450.0 |           90.0 |            0.0 |      Evet

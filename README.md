@@ -9,7 +9,7 @@ Bu döküman, depodaki tüm planlama bileşenlerini tek noktada toplar. Global r
 ### 1.1 Global Planlayıcılar
 - **PRM tabanlı grafik + D\* Lite**: `plan_static.py` içinde `--algo dstar` veya `global_algorithm: "dstar"` ile çalışır. Engel ağırlıklı örnekleme (`sampling_mode: "gaussian"`, `obstacle_bias_ratio`) statik sahneyi doldurur.
 - **Theta\***: `--algo theta` ya da `global_algorithm: "theta"` ile satır-of-sight kısıtlı ama daha kısa yollar üretir.
-- **both** modu: Aynı koşullarda iki algoritma da çalıştırılır, sonuçlar `sim/output/global_karsilastirma.png` grafiğinde karşılaştırılır.
+- **both** modu: Aynı koşullarda iki algoritma da çalıştırılır, sonuçlar `global_output/global_karsilastirma.png` grafiğinde karşılaştırılır.
 
 ### 1.2 Lokal Kaçış (CAPF / DWA)
 - **CAPF (Charged Artificial Potential Field)**: `examples/recovery_config.json` içindeki `local_avoidance.algorithm = "apf"` ayarını kullanır. Dinamik engel algılanınca çekici/itici kuvvetlerle güvenli sapma üretir.
@@ -39,19 +39,19 @@ Bu döküman, depodaki tüm planlama bileşenlerini tek noktada toplar. Global r
 ### 1.4 Curve Smoothing & Waypoints
 - `plan_static.py` çıktıları ham poligon ve B-spline eğrilerini aynı figürde çizer.
 - `curve_smoothing` parametresi `b_spline`, `bezier`, `dubins` veya `euler_spiral` olarak ayarlanabilir.
-- Waypoint üretimi `path_planner/io/missionplanner.py` sayesinde `sim/output/*.waypoints` dosyalarına yapılır (QGroundControl WPL formatı).
+- Waypoint üretimi `path_planner/io/missionplanner.py` sayesinde `global_output/*.waypoints` dosyalarına yapılır (QGroundControl WPL formatı).
 
 ### 1.5 Statik & Dinamik Parametre JSON’ları
 - **`examples/static_params.json`**
   - `num_samples`, `k`, `r_min`, `speed`: PRM ve uçuş limitleri.
   - `start`, `goal`, `map_bounds`: ENU koordinatlarında görev alanı.
   - `obstacles`: `[x, y, z0, radius, height]` silindirleri veya `[xmin, ymin, zmin, xmax, ymax, zmax]` kutuları.
-  - `hazard_fetch`: Mission Planner’dan gelen poligonları `sim/output/hazards_cache.json` içerisine önbellekler.
+  - `hazard_fetch`: Mission Planner’dan gelen poligonları `global_output/hazards_cache.json` içerisine önbellekler.
   - `dynamic_mode`, `dynamic_obstacles`: İsterseniz planlama sırasında zamanlanmış engel enjektesi.
 - `wing_span_m` (veya `kanat_acikligi_m`) + `enable_sfc`: Güven koridoru genişliği; `enable_sfc=false` ile koridor çizimi tamamen kapatılabilir.
 - **`examples/recovery_config.json`**
   - `dynamic.detection_range_m`: Sensör menzili (örn. 2000 m).
-  - `dynamic.obstacle`: Dinamik silindirin merkez, yarıçap, yükseklik, hız bilgisi.
+  - `dynamic.obstacle`: Dinamik silindirin merkez, yarıçap, yükseklik, hız bilgisi. Yeni `motion` alanı sayesinde aynı engel `{"type": "circular", "radius_m": 600, "angular_speed_dps": 5, "center_enu": [...], "phase_deg": 0}` biçiminde çembersel bir rotada döndürülebilir; değerler JSON üzerinden güncellenebilir.
   - `local_avoidance`, `ppf_parameters`, `l1_parameters`: Lokal kaçış ve geri dönüş ayarları.
 
 ### 1.6 Güven Koridoru (Safe Flight Corridor - SFC) Özeti
@@ -76,14 +76,16 @@ for waypoint in path:
 
 ## 2. Proje İşleyişi
 1. **Global Planlama**: `plan_static.py` PRM grafiği kurar, statik/dış poligon engellerini çizer, D\* Lite ve/veya Theta\* ile global yol üretir. Sonuçlar:
-   - `sim/output/dstarlite_path.json` (ve `theta_path.json`),
-   - `sim/output/global_karsilastirma.png`,
-   - `sim/output/*_qgc.waypoints`.
+   - `global_output/dstarlite_path.json` (ve `theta_path.json`),
+   - `global_output/global_karsilastirma.png`,
+   - `global_output/*_qgc.waypoints`.
 2. **Dinamik Kaçış Simülasyonu**: `simulate_dynamic_escape.py`
    - Global yolu yükler.
    - `static_params.json` + `hazards_cache` + `recovery_config.json` verileriyle sahneyi oluşturur.
-   - Dinamik engeli yalnızca sensör menziline girdiğinde aktif eder; lokal kaçış ve geri dönüş aşamaları şu anda yer tutucu düzeyindedir.
-   - Çıktılar: `sim/output/dynamic_escape.png`, `dynamic_escape_log.txt`, `dynamic_escape_path.json`, `dynamic_escape_qgc.waypoints`.
+   - Dinamik engeli JSON'daki `motion` alanına göre (ör. belirlediğiniz yarıçap ve hızda çembersel) hareket ettirir, sensör menziline girdiğinde aktif eder.
+   - İHA, göreli hız ve konum vektörlerinden beklenen çarpışma noktasını çıkarır ve CTGA kaçış yolunu bu noktadan uzaklaşacak şekilde üretir; ardından geri dönüşe bağlanır.
+   - Çıktılar: `local_output/dynamic_escape.png`, `dynamic_escape_log.txt`, `dynamic_escape_path.json`, `dynamic_escape_qgc.waypoints`.
+   - `--anim-out local_output/dynamic_escape.gif` benzeri bir argüman verirseniz, 12 m kanat açıklığına sahip İHA ikonu ve dönen dinamik engel ile üstten görünüşlü bir GIF animasyonu da oluşturulur.
 3. **Mission Planner / ArduPilot**:
    - Oluşan `.waypoints` dosyası Mission Planner’a yüklenir.
    - ArduPilot SITL ya da gerçek araç bağlanır; telemetri akışı başlar.
@@ -98,9 +100,9 @@ python plan_static.py --params examples/static_params.json --algo dstar
 # Alternatif: --algo theta veya --algo both
 
 # 2) Dinamik engelden kaçış simülasyonu
-python simulate_dynamic_escape.py
+python simulate_dynamic_escape.py --anim-out local_output/dynamic_escape.gif
 
-# Çıktılar sim/output/ klasörüne düşer:
+# Çıktılar local_output/ klasörüne düşer:
 #   - dynamic_escape.png
 #   - dynamic_escape_log.txt
 #   - dynamic_escape_path.json

@@ -1,0 +1,15 @@
+Dinamik Engel Kacis Ozeti:
+  Lokal Planlayici: Lokal Planlayici (CTGA + L1)
+  Geri Donus      : Placeholder Navigasyon
+  Engel Algilama  : 323 s
+  Lokal Kacis Suresi : 22.0 s
+  Geri Donus Suresi : 0.0 s
+  Maksimum Sapma : 469.1 m
+  Hedef Mesafesi : 29.8 m
+  Replan Sayisi : 0
+  Gorev Tamamlandi mi? : Evet
+
+Lokal Algoritma Karsilastirmasi:
+  Algoritma        | Sim Sure (s) | Adim (adet) | Yol Uzunlugu (m) | Lokal Sure (s) | Geri Donus (s) | Replan | Tamamlandi
+  -----------------+--------------+-------------+------------------+----------------+----------------+--------+-----------
+  Lokal Planlayici (CTGA + L1) |        0.012 |         388 |          19350.0 |           22.0 |            0.0 |      0 |      Evet

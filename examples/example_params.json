@@ -28,7 +28,7 @@
       "http://127.0.0.1:56781/hazards.kml",
       "http://127.0.0.1:56781/groundhazards.kml"
     ],
-    "cache_file": "sim/output/hazards_cache.json",
+    "cache_file": "global_output/hazards_cache.json",
     "floor_m": 0.0,
     "ceiling_m": 4500.0,
     "default_height_m": 2500.0,
@@ -100,7 +100,7 @@
   "ardupilot_origin_lat": 41.03573,
   "ardupilot_origin_lon": 28.9876,
   "ardupilot_origin_alt": 488.0,
-  "ardupilot_output_dir": "sim/output",
+  "ardupilot_output_dir": "global_output",
   "ardupilot_upload": false,
   "ardupilot_endpoint": "tcp:127.0.0.1:5760",
   "ardupilot_write_alias": false,

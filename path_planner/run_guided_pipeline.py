@@ -115,7 +115,7 @@ def _write_execution_log(log_path: Path, records: List[Dict[str, Any]]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Stream integrated planner commands to ArduPilot via MAVLink")
-    parser.add_argument("--path-json", required=True, help="sim/output/...dstarlite_path.json from plan_static")
+    parser.add_argument("--path-json", required=True, help="global_output/...dstarlite_path.json from plan_static")
     parser.add_argument("--config", default="examples/recovery_config.json")
     parser.add_argument("--hazard-json", default=None)
     parser.add_argument("--sitl", default="udp:127.0.0.1:57600", help="MAVLink connection string")
@@ -126,10 +126,10 @@ def main() -> None:
     parser.add_argument("--steps", type=int, default=120, help="Loop iterations (approx flight duration)")
     parser.add_argument("--arm", action="store_true", help="Arm vehicle before starting")
     parser.add_argument("--set-guided", action="store_true", help="Force GUIDED mode")
-    parser.add_argument("--log-file", default="sim/output/guided_log.txt")
-    parser.add_argument("--path-out", default="sim/output/guided_path.json")
-    parser.add_argument("--waypoint-out", default="sim/output/guided_path_qgc.waypoints")
-    parser.add_argument("--png-out", default="sim/output/guided_execution.png")
+    parser.add_argument("--log-file", default="local_output/guided_log.txt")
+    parser.add_argument("--path-out", default="local_output/guided_path.json")
+    parser.add_argument("--waypoint-out", default="local_output/guided_path_qgc.waypoints")
+    parser.add_argument("--png-out", default="local_output/guided_execution.png")
     parser.add_argument("--local-algorithm", choices=["apf", "dwa"], default=None,
                         help="Override local avoidance algorithm (apf or dwa)")
     parser.add_argument("--timeout", type=float, default=1.0, help="Telemetry wait timeout [s]")

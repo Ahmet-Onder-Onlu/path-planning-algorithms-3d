@@ -20,12 +20,20 @@
     "safety_radius_m": 450.0,
     "tcpa_horizon_s": 75.0,
     "obstacle": {
-      "position_enu": [8669.143, 6892.858, 0.0],
+      "position_enu": [6897.632, 5077.916, 0.0],
       "radius_m": 100.0,
       "height_m": 3100.0,
       "speed_mps": 0.0,
       "heading_deg": 0.0,
-      "climb_rate_mps": 0.0
+      "climb_rate_mps": 0.0,
+      "motion": {
+        "type": "circular",
+        "radius_m": 600.0,
+        "angular_speed_dps": 5.0,
+        "center_enu": [6897.632, 5077.916, 0.0],
+        "phase_deg": 0.0,
+        "vertical_rate_mps": 0.0
+      }
     }
   },
   "notes": "Local escape and recovery planners were removed; this file now only carries simple speed/waypoint parameters."

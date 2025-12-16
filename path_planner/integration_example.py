@@ -56,13 +56,22 @@ class IntegratedUAVNavigationPipeline:
         self.dynamic_cfg = cfg.get("dynamic", {}) or {}
         self.nav_state = "normal"
         self.dynamic_obstacle = self._parse_dynamic_obstacle(self.dynamic_cfg.get("obstacle"))
+        self.dynamic_motion = self.dynamic_obstacle.get("motion") if self.dynamic_obstacle else None
         self.dynamic_enabled = bool(self.dynamic_cfg.get("enabled", False)) and self.dynamic_obstacle is not None
-        self._dynamic_position = (
-            self.dynamic_obstacle["position"].copy() if self.dynamic_obstacle is not None else None
-        )
-        self._dynamic_velocity = (
+        self._base_velocity = (
             self.dynamic_obstacle["velocity"].copy() if self.dynamic_obstacle is not None else None
         )
+        self._dynamic_velocity = self._base_velocity.copy() if self._base_velocity is not None else None
+        self._linear_offset = np.zeros(3, dtype=float)
+        self._motion_angle = float(self.dynamic_motion.get("phase", 0.0)) if self.dynamic_motion else 0.0
+        if self.dynamic_motion:
+            self._dynamic_position = self._circular_position(self._motion_angle)
+            if self._dynamic_velocity is None:
+                self._dynamic_velocity = self._circular_velocity(self._motion_angle)
+        else:
+            self._dynamic_position = (
+                self.dynamic_obstacle["position"].copy() if self.dynamic_obstacle is not None else None
+            )
         self.detection_range = float(self.dynamic_cfg.get("detection_range_m", 1500.0))
         self.safety_radius = float(self.dynamic_cfg.get("safety_radius_m", 350.0))
         self.tcpa_horizon = float(self.dynamic_cfg.get("tcpa_horizon_s", 60.0))
@@ -135,12 +144,47 @@ class IntegratedUAVNavigationPipeline:
         heading = math.radians(float(cfg.get("heading_deg", 0.0)))
         climb = float(cfg.get("climb_rate_mps", 0.0))
         velocity = np.array([speed * math.cos(heading), speed * math.sin(heading), climb], dtype=float)
-        return {
+        motion_cfg = cfg.get("motion") or {}
+        motion = None
+        if motion_cfg:
+            motion_type = str(motion_cfg.get("type", "")).lower()
+            if motion_type == "circular":
+                motion_radius = float(motion_cfg.get("radius_m", 0.0))
+                if motion_radius > 1e-3:
+                    center_motion = np.asarray(motion_cfg.get("center_enu", center.tolist()), dtype=float).reshape(-1)
+                    if center_motion.size < 3:
+                        center_motion = np.pad(center_motion, (0, 3 - center_motion.size), constant_values=0.0)
+                    omega = motion_cfg.get("angular_speed_rad_s")
+                    if omega is None:
+                        deg_per_sec = motion_cfg.get("angular_speed_dps", motion_cfg.get("angular_speed_deg_s"))
+                        if deg_per_sec is not None:
+                            omega = math.radians(float(deg_per_sec))
+                        else:
+                            period = float(motion_cfg.get("period_s", 0.0))
+                            omega = 2.0 * math.pi / period if period > 1e-3 else 0.0
+                    omega = float(omega)
+                    clockwise = bool(motion_cfg.get("clockwise", False))
+                    omega = -abs(omega) if clockwise else abs(omega)
+                    phase = math.radians(float(motion_cfg.get("phase_deg", 0.0)))
+                    motion = {
+                        "type": "circular",
+                        "center": center_motion,
+                        "radius": motion_radius,
+                        "omega": omega,
+                        "phase": phase,
+                        "vertical_rate": float(motion_cfg.get("vertical_rate_mps", 0.0)),
+                    }
+                    if abs(omega) < 1e-6:
+                        motion = None
+        data = {
             "position": center,
             "radius": radius,
             "height": height,
             "velocity": velocity,
         }
+        if motion:
+            data["motion"] = motion
+        return data
 
     def _infer_rejoin_index(self) -> int:
         if not self.dynamic_enabled or self.dynamic_obstacle is None:
@@ -160,9 +204,22 @@ class IntegratedUAVNavigationPipeline:
         return self.global_path[idx]
 
     def _update_dynamic_position(self, dt: float) -> None:
-        if not self.dynamic_enabled or self._dynamic_position is None or self._dynamic_velocity is None:
+        if not self.dynamic_enabled or self.dynamic_obstacle is None:
             return
-        self._dynamic_position = self._dynamic_position + self._dynamic_velocity * float(dt)
+        step = float(dt)
+        base_vel = self._base_velocity.copy() if self._base_velocity is not None else np.zeros(3, dtype=float)
+        if self.dynamic_motion and self.dynamic_motion.get("type") == "circular":
+            self._motion_angle += float(self.dynamic_motion["omega"]) * step
+            orbit_pos = self._circular_position(self._motion_angle)
+            self._linear_offset = self._linear_offset + base_vel * step
+            orbit_vel = self._circular_velocity(self._motion_angle)
+            self._dynamic_position = orbit_pos + self._linear_offset
+            self._dynamic_velocity = orbit_vel + base_vel
+            return
+        if self._dynamic_position is None:
+            self._dynamic_position = self.dynamic_obstacle["position"].copy()
+        self._dynamic_position = self._dynamic_position + base_vel * step
+        self._dynamic_velocity = base_vel
 
     def _distance_to_target(self, position: np.ndarray, target: np.ndarray) -> float:
         return float(np.linalg.norm(np.asarray(target, dtype=float) - np.asarray(position, dtype=float)))
@@ -182,11 +239,12 @@ class IntegratedUAVNavigationPipeline:
                 return {"risk": False, "distance": distance_xy, "tcpa": float("inf"), "detected": False}
             self._ctga_release_radius = None
         detected = distance_xy <= self.detection_range
-        rel_vel_xy = (
+        obs_vel_xy = (
             np.asarray(self._dynamic_velocity, dtype=float)[:2]
             if self._dynamic_velocity is not None
-            else np.zeros(2, dtype=float)
-        ) - velocity[:2]
+            else np.asarray(self.dynamic_obstacle["velocity"], dtype=float)[:2]
+        )
+        rel_vel_xy = obs_vel_xy - velocity[:2]
         rel_vel_norm = float(np.dot(rel_vel_xy, rel_vel_xy))
         tcpa = float("inf")
         if rel_vel_norm > 1e-6:
@@ -194,6 +252,8 @@ class IntegratedUAVNavigationPipeline:
         tcpa_eff = np.clip(tcpa, 0.0, self.tcpa_horizon)
         closest_vec = rel_xy + rel_vel_xy * tcpa_eff
         cpa_distance = float(np.linalg.norm(closest_vec))
+        uav_future_xy = position[:2] + velocity[:2] * tcpa_eff
+        obstacle_future_xy = dyn_pos[:2] + obs_vel_xy * tcpa_eff
         radius = float(self.dynamic_obstacle["radius"])
         avoid_radius = radius + max(120.0, 0.6 * self.safety_radius)
         hard_radius = radius + 25.0
@@ -208,11 +268,51 @@ class IntegratedUAVNavigationPipeline:
         projected = 0.0 <= tcpa <= self.tcpa_horizon and cpa_distance <= avoid_radius
         distance_trigger = distance_xy <= hard_radius
         risk = detected and inside_height and (distance_trigger or projected)
-        return {"risk": bool(risk), "distance": distance_xy, "tcpa": tcpa, "detected": detected}
+        return {
+            "risk": bool(risk),
+            "distance": distance_xy,
+            "tcpa": tcpa,
+            "detected": detected,
+            "impact_point": obstacle_future_xy.tolist(),
+            "uav_projection": uav_future_xy.tolist(),
+            "relative_velocity": rel_vel_xy.tolist(),
+            "cpa_distance": cpa_distance,
+        }
 
     @staticmethod
     def _wrap_angle(angle: float) -> float:
         return float((angle + math.pi) % (2.0 * math.pi) - math.pi)
+
+    def _circular_position(self, angle: float) -> np.ndarray:
+        if not self.dynamic_motion or self.dynamic_motion.get("type") != "circular":
+            if self.dynamic_obstacle is None:
+                return np.zeros(3, dtype=float)
+            return self.dynamic_obstacle["position"].copy()
+        center = np.asarray(self.dynamic_motion["center"], dtype=float)
+        radius = float(self.dynamic_motion["radius"])
+        return np.array(
+            [
+                center[0] + radius * math.cos(angle),
+                center[1] + radius * math.sin(angle),
+                center[2],
+            ],
+            dtype=float,
+        )
+
+    def _circular_velocity(self, angle: float) -> np.ndarray:
+        if not self.dynamic_motion or self.dynamic_motion.get("type") != "circular":
+            return np.zeros(3, dtype=float)
+        radius = float(self.dynamic_motion["radius"])
+        omega = float(self.dynamic_motion["omega"])
+        vel_xy = np.array(
+            [
+                -radius * omega * math.sin(angle),
+                radius * omega * math.cos(angle),
+            ],
+            dtype=float,
+        )
+        vel_z = float(self.dynamic_motion.get("vertical_rate", 0.0))
+        return np.array([vel_xy[0], vel_xy[1], vel_z], dtype=float)
 
     @staticmethod
     def _point_on_circle(center: np.ndarray, radius: float, angle: float) -> np.ndarray:
@@ -278,10 +378,41 @@ class IntegratedUAVNavigationPipeline:
         position: np.ndarray,
         velocity: np.ndarray,
         static_boxes: Optional[Sequence[Sequence[float]]],
+        threat: Optional[Dict[str, Any]] = None,
     ) -> Optional[np.ndarray]:
         if not self.dynamic_enabled or self.dynamic_obstacle is None:
             return None
-        center = np.asarray(self.dynamic_obstacle["position"][:2], dtype=float)
+        dyn_pos = (
+            np.asarray(self._dynamic_position, dtype=float)
+            if self._dynamic_position is not None
+            else self.dynamic_obstacle["position"]
+        )
+        obs_vel_xy = (
+            np.asarray(self._dynamic_velocity, dtype=float)[:2]
+            if self._dynamic_velocity is not None
+            else np.asarray(self.dynamic_obstacle["velocity"], dtype=float)[:2]
+        )
+        center = np.asarray(dyn_pos[:2], dtype=float)
+        predicted_center = center.copy()
+        if threat:
+            impact = threat.get("impact_point")
+            if impact is not None:
+                pred = np.asarray(impact[:2], dtype=float)
+                if pred.shape[0] >= 2:
+                    predicted_center = pred[:2]
+            else:
+                tcpa_hint = threat.get("tcpa")
+                if tcpa_hint is not None and math.isfinite(tcpa_hint):
+                    tcpa_clip = np.clip(float(tcpa_hint), 0.0, self.tcpa_horizon)
+                    predicted_center = center + obs_vel_xy * tcpa_clip
+        else:
+            rel = center - position[:2]
+            rel_vel = obs_vel_xy - np.asarray(velocity[:2], dtype=float)
+            rel_norm = float(np.dot(rel_vel, rel_vel))
+            if rel_norm > 1e-6:
+                tcpa_guess = np.clip(-float(np.dot(rel, rel_vel)) / rel_norm, 0.0, self.tcpa_horizon)
+                predicted_center = center + obs_vel_xy * tcpa_guess
+        center = predicted_center
         rejoin = self._rejoin_target()
         target_xy = np.asarray(rejoin[:2], dtype=float)
         start_xy = np.asarray(position[:2], dtype=float)
@@ -290,8 +421,11 @@ class IntegratedUAVNavigationPipeline:
         vel_xy = np.asarray(velocity[:2], dtype=float)
         if np.linalg.norm(vel_xy) < 1e-3:
             vel_xy = target_xy - start_xy
-        rel = center - start_xy
-        cross_pref = vel_xy[0] * rel[1] - vel_xy[1] * rel[0]
+        rel_pref = start_xy - center
+        rel_vel_pref = vel_xy - obs_vel_xy
+        if np.linalg.norm(rel_vel_pref) < 1e-3:
+            rel_vel_pref = vel_xy
+        cross_pref = rel_vel_pref[0] * rel_pref[1] - rel_vel_pref[1] * rel_pref[0]
         preferred = -1 if cross_pref >= 0 else 1
         options = []
         for orientation in (1, -1):
@@ -332,13 +466,14 @@ class IntegratedUAVNavigationPipeline:
         position: np.ndarray,
         velocity: np.ndarray,
         static_boxes: Optional[Sequence[Sequence[float]]] = None,
+        threat: Optional[Dict[str, Any]] = None,
     ) -> None:
         if self.nav_state == "local_avoidance":
             return
         self.nav_state = "local_avoidance"
         self.local_target_index = max(self.rejoin_index, self.current_waypoint_idx + 1)
         target = self._rejoin_target()
-        self.local_path = self._build_ctga_path(position, velocity, static_boxes)
+        self.local_path = self._build_ctga_path(position, velocity, static_boxes, threat)
         if self.local_path is None or len(self.local_path) < 2:
             fallback = np.vstack([position, self._rejoin_target()])
             self.local_path = np.asarray(fallback, dtype=float)
@@ -427,7 +562,7 @@ class IntegratedUAVNavigationPipeline:
         self._update_dynamic_position(dt)
         threat = self._evaluate_dynamic_threat(pos, vel)
         if threat["risk"]:
-            self._enter_local_mode(pos, vel, obstacles)
+            self._enter_local_mode(pos, vel, obstacles, threat)
         elif self.nav_state == "local_avoidance":
             if self.local_path is not None:
                 if self.local_guidance.is_finished():
@@ -471,6 +606,26 @@ class IntegratedUAVNavigationPipeline:
             "local_algorithm": self.local_algo,
             "rejoin_index": self.rejoin_index,
             "dynamic_enabled": self.dynamic_enabled,
+        }
+
+    def get_dynamic_state(self) -> Optional[Dict[str, Any]]:
+        if not self.dynamic_enabled or self.dynamic_obstacle is None:
+            return None
+        pos = (
+            np.asarray(self._dynamic_position, dtype=float)
+            if self._dynamic_position is not None
+            else self.dynamic_obstacle["position"]
+        )
+        vel = (
+            np.asarray(self._dynamic_velocity, dtype=float)
+            if self._dynamic_velocity is not None
+            else self.dynamic_obstacle["velocity"]
+        )
+        return {
+            "position": pos.tolist(),
+            "velocity": vel.tolist(),
+            "radius": float(self.dynamic_obstacle["radius"]),
+            "height": float(self.dynamic_obstacle["height"]),
         }
 
 

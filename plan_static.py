@@ -641,7 +641,7 @@ def main():
     build_time = t_graph2 - t_graph1
     graph_time = t_graph2 - t_graph0
 
-    out_dir=Path("sim/output"); out_dir.mkdir(parents=True,exist_ok=True)
+    out_dir = Path("global_output"); out_dir.mkdir(parents=True, exist_ok=True)
     origin_lat = cfg.get("origin_lat", cfg.get("ardupilot_origin_lat"))
     origin_lon = cfg.get("origin_lon", cfg.get("ardupilot_origin_lon"))
     origin_alt = cfg.get("origin_alt", cfg.get("ardupilot_origin_alt"))

@@ -15,6 +15,8 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import matplotlib.animation as animation
+from matplotlib import patches
 import numpy as np
 
 from path_planner.integration_example import IntegratedUAVNavigationPipeline
@@ -218,6 +220,160 @@ def _draw_dynamic_cylinder(
         ax.plot([ex, ex], [ey, ey], [z0, z0 + height], color=color, linewidth=1.4, alpha=0.8)
 
 
+def _plane_polygon(center: np.ndarray, heading: np.ndarray, wingspan: float) -> np.ndarray:
+    vec = np.asarray(heading, dtype=float)
+    if np.linalg.norm(vec) < 1e-6:
+        vec = np.array([1.0, 0.0], dtype=float)
+    else:
+        vec = vec / np.linalg.norm(vec)
+    ortho = np.array([-vec[1], vec[0]], dtype=float)
+    half_span = 0.5 * wingspan
+    body = wingspan * 0.75
+    tail = center - vec * (0.35 * body)
+    nose = center + vec * (0.65 * body)
+    left = tail + ortho * half_span
+    right = tail - ortho * half_span
+    return np.vstack([nose, left, tail, right])
+
+
+def _draw_static_topdown(ax, obstacles: Sequence[Any]) -> None:
+    for obs in obstacles or []:
+        if isinstance(obs, dict) and obs.get("type") == "polygon":
+            verts = np.asarray(obs.get("vertices", []), dtype=float)
+            if verts.ndim == 2 and verts.shape[0] >= 3:
+                poly = patches.Polygon(verts[:, :2], closed=True, fill=False, edgecolor="#b0bec5", linewidth=1.0)
+                ax.add_patch(poly)
+            continue
+        arr = np.asarray(obs, dtype=float).reshape(-1)
+        if arr.size >= 6:
+            xmin, ymin, _, xmax, ymax, _ = arr[:6]
+            rect = patches.Rectangle(
+                (xmin, ymin), xmax - xmin, ymax - ymin, fill=False, edgecolor="#b0bec5", linewidth=1.0, linestyle="--"
+            )
+            ax.add_patch(rect)
+        elif arr.size >= 5:
+            ox, oy, _, radius, _ = arr[:5]
+            circ = patches.Circle((ox, oy), radius, fill=False, edgecolor="#b0bec5", linewidth=1.0)
+            ax.add_patch(circ)
+
+
+def _animate_escape(
+    bounds,
+    global_path: Sequence[np.ndarray],
+    executed: Sequence[np.ndarray],
+    states: Sequence[str],
+    static_obstacles: Sequence[Any],
+    dynamic_trace: Optional[Sequence[Optional[Dict[str, Any]]]],
+    dynamic_cfg: Dict[str, Any],
+    out_path: Path,
+    *,
+    interval_ms: int,
+    dt: float,
+    wingspan_m: float,
+) -> None:
+    if not out_path:
+        return
+    if not executed:
+        print("[warn] Animasyon icin icra edilen yol bulunamadi.")
+        return
+    uav_xy = np.asarray(executed, dtype=float)[:, :2]
+    headings = np.zeros_like(uav_xy)
+    if len(uav_xy) >= 2:
+        diffs = np.diff(uav_xy, axis=0)
+        headings[:-1] = diffs
+        headings[-1] = diffs[-1]
+    else:
+        headings[:] = np.array([1.0, 0.0])
+
+    dyn_xy = None
+    dyn_radius = float(dynamic_cfg.get("radius_m", 0.0))
+    if dynamic_trace:
+        coords: List[np.ndarray] = []
+        for entry in dynamic_trace:
+            if entry and entry.get("position"):
+                coords.append(np.asarray(entry["position"][:2], dtype=float))
+        if coords:
+            dyn_xy = np.vstack(coords)
+            if dynamic_trace[0] and dynamic_trace[0].get("radius") is not None:
+                dyn_radius = float(dynamic_trace[0]["radius"])
+    if dyn_xy is None and dynamic_cfg:
+        dyn_xy = np.asarray(dynamic_cfg.get("position_enu", [])[:2], dtype=float).reshape(1, -1)
+        if dyn_xy.size == 0:
+            dyn_xy = None
+
+    state_colors = {"normal": "#1e88e5", "local_avoidance": "#d32f2f", "recovery": "#2e7d32"}
+    state_frames: List[str] = []
+    if states:
+        for idx in range(len(uav_xy)):
+            if idx == 0:
+                state_frames.append(str(states[0]).lower())
+            else:
+                state_frames.append(str(states[min(idx - 1, len(states) - 1)]).lower())
+    else:
+        state_frames = ["normal"] * len(uav_xy)
+
+    fig, ax = plt.subplots(figsize=(8, 8))
+    ax.set_facecolor("#fdfdfd")
+    ax.set_xlim(bounds[0])
+    ax.set_ylim(bounds[1])
+    ax.set_xlabel("Dogu (m)")
+    ax.set_ylabel("Kuzey (m)")
+    ax.set_title("Dinamik Engel Kacis Simulasyonu")
+    _draw_static_topdown(ax, static_obstacles)
+    g = np.asarray(global_path, dtype=float)[:, :2]
+    ax.plot(g[:, 0], g[:, 1], linestyle="--", color="#757575", linewidth=1.2, label="Global Yol")
+    ax.scatter([uav_xy[0, 0]], [uav_xy[0, 1]], c="#00695c", s=40, label="Baslangic")
+    ax.scatter([uav_xy[-1, 0]], [uav_xy[-1, 1]], c="#6a1b9a", s=60, label="Hedef")
+    trail, = ax.plot([], [], color="#2196f3", linewidth=2.0, label="Takip")
+    plane_patch = patches.Polygon(np.zeros((4, 2)), closed=True, color="#1e88e5", alpha=0.85, zorder=5)
+    ax.add_patch(plane_patch)
+    dyn_patch = None
+    if dyn_xy is not None and dyn_xy.size > 0 and dyn_radius > 0.0:
+        dyn_patch = patches.Circle(dyn_xy[0], dyn_radius, fill=False, edgecolor="#212121", linewidth=1.5, linestyle="-")
+        ax.add_patch(dyn_patch)
+    state_txt = ax.text(0.02, 0.97, "", transform=ax.transAxes, va="top", ha="left", fontsize=10, color="#424242")
+    ax.legend(loc="lower right")
+
+    def _init():
+        trail.set_data([], [])
+        plane_patch.set_xy(_plane_polygon(uav_xy[0], headings[0], wingspan_m))
+        color = state_colors.get(state_frames[0], "#1e88e5")
+        plane_patch.set_facecolor(color)
+        if dyn_patch is not None:
+            dyn_patch.center = dyn_xy[0]
+        state_txt.set_text("Hazir...")
+        return (trail, plane_patch, state_txt, dyn_patch) if dyn_patch is not None else (trail, plane_patch, state_txt)
+
+    def _update(frame: int):
+        idx = min(frame, len(uav_xy) - 1)
+        trail.set_data(uav_xy[: idx + 1, 0], uav_xy[: idx + 1, 1])
+        plane_patch.set_xy(_plane_polygon(uav_xy[idx], headings[idx], wingspan_m))
+        color = state_colors.get(state_frames[idx], "#1e88e5")
+        plane_patch.set_facecolor(color)
+        state_txt.set_text(f"t={idx*dt:4.0f} s | durum={state_frames[idx]}")
+        artists = [trail, plane_patch, state_txt]
+        if dyn_patch is not None and dyn_xy is not None:
+            dyn_idx = min(idx, len(dyn_xy) - 1)
+            dyn_patch.center = dyn_xy[dyn_idx]
+            artists.append(dyn_patch)
+        return tuple(artists)
+
+    frames = len(uav_xy)
+    anim = animation.FuncAnimation(
+        fig, _update, frames=frames, init_func=_init, interval=max(10, interval_ms), blit=True
+    )
+    fps = max(1, int(round(1000.0 / max(10, interval_ms))))
+    try:
+        writer = animation.PillowWriter(fps=fps)
+    except Exception as exc:
+        print(f"[warn] GIF kaydedilemedi (PillowWriter): {exc}")
+        plt.close(fig)
+        return
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    anim.save(out_path, writer=writer)
+    plt.close(fig)
+
+
 def _plot_segments(ax, executed: List[np.ndarray], states: List[str], global_label: str, local_label: str) -> None:
     if not executed:
         return
@@ -272,10 +428,42 @@ def _render_escape_axes(
         _draw_obstacles(ax, static_obstacles, color="#8db3d6")
 
     if dynamic_obs:
-        center = dynamic_obs.get("position_enu", [0.0, 0.0, 0.0])
+        center = np.asarray(dynamic_obs.get("position_enu", [0.0, 0.0, 0.0]), dtype=float)
         radius = float(dynamic_obs.get("radius_m", 300.0))
         height = float(dynamic_obs.get("height_m", 3000.0))
-        _draw_dynamic_cylinder(ax, center[:2], radius, center[2], height)
+        motion_cfg = dynamic_obs.get("motion") or {}
+        draw_center = center.copy()
+        if isinstance(motion_cfg, dict):
+            motion_type = str(motion_cfg.get("type", "")).lower()
+            if motion_type == "circular":
+                orbit_center = np.asarray(motion_cfg.get("center_enu", center.tolist()), dtype=float).reshape(-1)
+                if orbit_center.size < 3:
+                    orbit_center = np.pad(orbit_center, (0, 3 - orbit_center.size), constant_values=0.0)
+                orbit_radius = float(motion_cfg.get("radius_m", 0.0))
+                phase = math.radians(float(motion_cfg.get("phase_deg", 0.0)))
+                if orbit_radius > 1e-3:
+                    theta = np.linspace(0, 2 * np.pi, 180)
+                    cx = orbit_center[0] + orbit_radius * np.cos(theta)
+                    cy = orbit_center[1] + orbit_radius * np.sin(theta)
+                    ax.plot(
+                        cx,
+                        cy,
+                        np.full_like(cx, orbit_center[2]),
+                        color="#546e7a",
+                        linestyle=(0, (2, 2)),
+                        linewidth=1.2,
+                        alpha=0.85,
+                        label="Dinamik Engel Yolu",
+                    )
+                    draw_center = np.array(
+                        [
+                            orbit_center[0] + orbit_radius * math.cos(phase),
+                            orbit_center[1] + orbit_radius * math.sin(phase),
+                            orbit_center[2],
+                        ],
+                        dtype=float,
+                    )
+        _draw_dynamic_cylinder(ax, draw_center[:2], radius, draw_center[2], height)
 
     g = np.asarray(global_path, dtype=float)
     ax.plot(
@@ -434,14 +622,16 @@ def _run_simulation(
     dt: float,
     max_steps: int,
     cruise_speed: float,
-) -> Tuple[List[np.ndarray], List[str], List[Dict[str, Any]], Dict[str, Any]]:
+) -> Tuple[List[np.ndarray], List[str], List[Dict[str, Any]], Dict[str, Any], Dict[str, Any]]:
     obstacle_boxes = _build_obstacle_boxes(static_obstacles)
     executed: List[np.ndarray] = []
     state_hist: List[str] = []
     step_records: List[Dict[str, Any]] = []
+    dynamic_trace: List[Optional[Dict[str, Any]]] = []
 
     uav_pos = np.array(global_path[0], dtype=float)
     executed.append(uav_pos.copy())
+    dynamic_trace.append(pipeline.get_dynamic_state())
     if len(global_path) >= 2:
         direction = np.array(global_path[1] - global_path[0], dtype=float)
     else:
@@ -472,6 +662,7 @@ def _run_simulation(
         uav_pos = uav_pos + vel_cmd * dt
         vel = vel_cmd
         executed.append(uav_pos.copy())
+        dynamic_trace.append(pipeline.get_dynamic_state())
 
         state = str(result.get("state") or "normal").lower()
         state_hist.append(state)
@@ -518,26 +709,44 @@ def _run_simulation(
         "recovery_index": recovery_idx,
         "completed": pipeline.current_waypoint_idx >= len(global_path) - 1,
     }
-    return executed, state_hist, step_records, metrics
+    extras = {"dynamic_trace": dynamic_trace}
+    return executed, state_hist, step_records, metrics, extras
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Simulate dynamic obstacle escape with stubbed local planners.")
     parser.add_argument("--static-params", default="examples/static_params.json")
-    parser.add_argument("--global-path", default="sim/output/dstarlite_path.json")
+    parser.add_argument("--global-path", default="global_output/dstarlite_path.json")
     parser.add_argument("--config", default="examples/recovery_config.json")
     parser.add_argument("--dt", type=float, default=1.0)
     parser.add_argument("--steps", type=int, default=600)
     parser.add_argument("--speed", type=float, default=50.0)
-    parser.add_argument("--png-out", default="sim/output/dynamic_escape.png")
+    parser.add_argument("--png-out", default="local_output/dynamic_escape.png")
     parser.add_argument(
         "--extra-view",
         default="",
         help="Ek PNG gorunumu icin 'top' yazin; varsayilan perspektif gorunum her zaman kaydedilir.",
     )
-    parser.add_argument("--log-out", default="sim/output/dynamic_escape_log.txt")
-    parser.add_argument("--path-out", default="sim/output/dynamic_escape_path.json")
-    parser.add_argument("--waypoint-out", default="sim/output/dynamic_escape_qgc.waypoints")
+    parser.add_argument("--log-out", default="local_output/dynamic_escape_log.txt")
+    parser.add_argument("--path-out", default="local_output/dynamic_escape_path.json")
+    parser.add_argument("--waypoint-out", default="local_output/dynamic_escape_qgc.waypoints")
+    parser.add_argument(
+        "--anim-out",
+        default="",
+        help="GIF animasyonu icin dosya yolu; bos birakilirsa animasyon olusturulmaz.",
+    )
+    parser.add_argument(
+        "--anim-interval",
+        type=int,
+        default=120,
+        help="Animasyon kareleri arasindaki sure (ms).",
+    )
+    parser.add_argument(
+        "--wingspan-m",
+        type=float,
+        default=12.0,
+        help="Top-down animasyonda kullanilacak kanat acikligi (m).",
+    )
     args = parser.parse_args()
 
     extra_view = (args.extra_view or "").strip().lower()
@@ -584,7 +793,7 @@ def main() -> None:
         dyn_cfg = pipeline.dynamic_cfg.get("obstacle", {}) if pipeline.dynamic_cfg else {}
 
         t_run0 = time.perf_counter()
-        executed, states, records, metrics = _run_simulation(
+        executed, states, records, metrics, extra = _run_simulation(
             pipeline,
             global_path,
             all_obstacles,
@@ -593,6 +802,7 @@ def main() -> None:
             float(args.speed),
         )
         runtime = time.perf_counter() - t_run0
+        dynamic_trace = (extra or {}).get("dynamic_trace")
 
         if not executed or len(executed) < 2:
             raise RuntimeError(f"{algo_choice.upper()} simulasyonu ilerlemedi - girdileri kontrol edin.")
@@ -680,6 +890,24 @@ def main() -> None:
             print(f"Waypoints kaydedildi -> {waypoint_path}")
         else:
             print("Waypoints olusturulamadi (origin bilgisi eksik).")
+
+        anim_out = (args.anim_out or "").strip()
+        if anim_out:
+            anim_path = _with_suffix(Path(anim_out), suffix)
+            _animate_escape(
+                bounds,
+                global_path,
+                executed,
+                states,
+                all_obstacles,
+                dynamic_trace,
+                dyn_cfg,
+                anim_path,
+                interval_ms=int(args.anim_interval),
+                dt=float(args.dt),
+                wingspan_m=float(args.wingspan_m),
+            )
+            print(f"Animasyon kaydedildi -> {anim_path}")
 
         results_summary.append(
             {
