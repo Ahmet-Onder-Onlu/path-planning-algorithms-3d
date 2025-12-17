@@ -4,10 +4,35 @@
     "waypoint_radius": 60.0
   },
   "local_avoidance": {
-    "algorithm": "ssadwa",
+    "algorithm": "all",
+    "rejoin_lookahead_m": 800.0,
     "recovery_l1_distance_m": 220.0,
     "ctga_dynamic_margin_m": 160.0,
     "ctga_static_margin_m": 120.0,
+    "apf_sa": {
+      "step_size_m": 120.0,
+      "max_iters": 600,
+      "influence_distance_m": 1200.0,
+      "sa_enabled": true
+    },
+    "swarm_apf": {
+      "formation": "ring",
+      "step_size_m": 90.0,
+      "max_steps": 240,
+      "goal_tolerance_m": 55.0
+    },
+    "qvo": {
+      "plane_angles_deg": [0.0, 45.0, -45.0, 90.0, -90.0],
+      "alpha_max_deg": 35.0,
+      "vz_gain": 0.25
+    },
+    "capf": {
+      "k_att": 1.0,
+      "k_rep": 22.0,
+      "rot_gain": 0.65,
+      "ellipse_scale": 1.2,
+      "min_speed_mps": 18.0
+    },
     "ssadwa": {
       "max_speed_mps": 50.0,
       "min_speed_mps": 18.0,
@@ -34,16 +59,16 @@
     "tcpa_horizon_s": 75.0,
     "obstacle": {
       "position_enu": [6897.632, 5077.916, 0.0],
-      "radius_m": 100.0,
+      "radius_m": 200.0,
       "height_m": 3100.0,
       "speed_mps": 0.0,
       "heading_deg": 0.0,
       "climb_rate_mps": 0.0,
       "motion": {
         "type": "circular",
-        "radius_m": 600.0,
+        "radius_m": 200.0,
         "angular_speed_dps": 5.0,
-        "center_enu": [6897.632, 5077.916, 0.0],
+        "center_enu": [7127.548, 4887.413, 0.0],
         "phase_deg": 0.0,
         "vertical_rate_mps": 0.0
       }

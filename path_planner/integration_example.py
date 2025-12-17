@@ -20,7 +20,13 @@ from typing import Any, Dict, List, Optional, Sequence
 import numpy as np
 
 from path_planner.back_to_global import L1RecoveryPlanner
-from path_planner.local_planner import SSADWAPlanner
+from path_planner.local_planner import (
+    APFSAPlanner,
+    CAPFPlanner,
+    QuaternionVOPlanner,
+    SSADWAPlanner,
+    SwarmAPFPlanner,
+)
 from path_planner.utils import min_turn_radius_from_roll
 
 
@@ -54,7 +60,13 @@ class IntegratedUAVNavigationPipeline:
             self.corridor_half_width = float(corridor_half_width_m)
         self.local_cfg = cfg.get("local_avoidance", {}) or {}
         self.local_algo = str(self.local_cfg.get("algorithm", "ctga")).lower()
+        if self.local_algo in ("both", "all", "hepsi"):
+            self.local_algo = "ctga"
         self.ssadwa_planner: Optional[SSADWAPlanner] = None
+        self.capf_planner: Optional[CAPFPlanner] = None
+        self.qvo_planner: Optional[QuaternionVOPlanner] = None
+        self.apf_sa_planner: Optional[APFSAPlanner] = None
+        self.swarm_apf_planner: Optional[SwarmAPFPlanner] = None
         self.dynamic_cfg = cfg.get("dynamic", {}) or {}
         self.nav_state = "normal"
         self.dynamic_obstacle = self._parse_dynamic_obstacle(self.dynamic_cfg.get("obstacle"))
@@ -106,6 +118,14 @@ class IntegratedUAVNavigationPipeline:
         self._last_threat = {"risk": False, "distance": float("inf"), "tcpa": float("inf"), "detected": False}
         if self.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window"):
             self.ssadwa_planner = self._build_ssadwa()
+        if self.local_algo in ("capf", "apf_cauchy"):
+            self.capf_planner = self._build_capf()
+        if self.local_algo in ("qvo", "quat_vo", "3dvo", "vo_quat"):
+            self.qvo_planner = self._build_qvo()
+        if self.local_algo in ("apf_sa", "apfsa"):
+            self.apf_sa_planner = self._build_apf_sa()
+        if self.local_algo in ("swarm_apf", "swarm-apf", "swarmapf"):
+            self.swarm_apf_planner = self._build_swarm_apf()
 
     # ------------------------------------------------------------------ utils
     def _load_config(self, config_file: Optional[str]) -> ConfigDict:
@@ -158,6 +178,50 @@ class IntegratedUAVNavigationPipeline:
             ssa_population=int(cfg.get("ssa_population", 12)),
             ssa_iterations=int(cfg.get("ssa_iterations", 10)),
         )
+
+    def _build_capf(self) -> CAPFPlanner:
+        cfg = self.local_cfg.get("capf", {}) if isinstance(self.local_cfg, dict) else {}
+        cfg = cfg or self.local_cfg or {}
+        return CAPFPlanner(
+            k_att=float(cfg.get("k_att", 1.0)),
+            k_rep=float(cfg.get("k_rep", 18.0)),
+            rot_gain=float(cfg.get("rot_gain", 0.6)),
+            ellipse_scale=float(cfg.get("ellipse_scale", 1.0)),
+            safety_radius=float(self.dynamic_cfg.get("safety_radius_m", 350.0)),
+            cruise_speed=self.cruise_speed,
+            max_bank_deg=float(self.pipeline_cfg.get("max_roll_deg", 35.0)),
+            min_speed=float(cfg.get("min_speed_mps", max(8.0, 0.35 * self.cruise_speed))),
+        )
+
+    def _build_qvo(self) -> QuaternionVOPlanner:
+        cfg = self.local_cfg.get("qvo", {}) if isinstance(self.local_cfg, dict) else {}
+        cfg = cfg or self.local_cfg or {}
+        plane_angles = cfg.get("plane_angles_deg", [0.0, 45.0, -45.0, 90.0, -90.0])
+        return QuaternionVOPlanner(
+            safety_radius=float(self.dynamic_cfg.get("safety_radius_m", 350.0)),
+            detection_range_m=float(self.dynamic_cfg.get("detection_range_m", 1000.0)),
+            cruise_speed=self.cruise_speed,
+            max_bank_deg=float(self.pipeline_cfg.get("max_roll_deg", 35.0)),
+            plane_angles_deg=plane_angles,
+            alpha_max_deg=float(cfg.get("alpha_max_deg", 35.0)),
+            vz_gain=float(cfg.get("vz_gain", 0.25)),
+        )
+
+    def _build_apf_sa(self) -> APFSAPlanner:
+        cfg = self.local_cfg.get("apf_sa", {}) if isinstance(self.local_cfg, dict) else {}
+        cfg = cfg or self.local_cfg or {}
+        return APFSAPlanner(cfg)
+
+    def _build_swarm_apf(self) -> SwarmAPFPlanner:
+        cfg = self.local_cfg.get("swarm_apf", {}) if isinstance(self.local_cfg, dict) else {}
+        cfg = cfg or self.local_cfg or {}
+        if cfg.get("max_speed_mps") is None:
+            cfg = dict(cfg)
+            cfg["max_speed_mps"] = self.cruise_speed
+        if cfg.get("min_speed_mps") is None:
+            cfg = dict(cfg)
+            cfg["min_speed_mps"] = max(8.0, 0.35 * self.cruise_speed)
+        return SwarmAPFPlanner(cfg)
 
     def _current_waypoint(self) -> np.ndarray:
         return self.global_path[min(self.current_waypoint_idx, len(self.global_path) - 1)]
@@ -215,6 +279,17 @@ class IntegratedUAVNavigationPipeline:
             data["motion"] = motion
         return data
 
+    def _advance_index_by_distance(self, start_idx: int, lookahead_m: float) -> int:
+        if start_idx >= len(self.global_path) - 1 or lookahead_m <= 0.0:
+            return start_idx
+        accum = 0.0
+        for i in range(start_idx, len(self.global_path) - 1):
+            seg = float(np.linalg.norm(self.global_path_np[i + 1] - self.global_path_np[i]))
+            accum += seg
+            if accum >= lookahead_m:
+                return i + 1
+        return len(self.global_path) - 1
+
     def _infer_rejoin_index(self) -> int:
         if not self.dynamic_enabled or self.dynamic_obstacle is None:
             return len(self.global_path) - 1
@@ -223,10 +298,15 @@ class IntegratedUAVNavigationPipeline:
         distances = np.linalg.norm(xy - center_xy, axis=1)
         closest_idx = int(np.argmin(distances))
         safety_margin = self.dynamic_obstacle["radius"] + self.safety_radius + max(self.corridor_half_width, 100.0)
+        base_idx = len(self.global_path) - 1
         for idx in range(closest_idx, len(self.global_path)):
             if distances[idx] >= safety_margin:
-                return idx
-        return len(self.global_path) - 1
+                base_idx = idx
+                break
+        lookahead_cfg = 0.0
+        if isinstance(self.local_cfg, dict):
+            lookahead_cfg = float(self.local_cfg.get("rejoin_lookahead_m", 0.0) or 0.0)
+        return self._advance_index_by_distance(base_idx, lookahead_cfg)
 
     def _rejoin_target(self) -> np.ndarray:
         idx = np.clip(self.local_target_index, 0, len(self.global_path) - 1)
@@ -501,9 +581,46 @@ class IntegratedUAVNavigationPipeline:
             return
         self.nav_state = "local_avoidance"
         self.local_target_index = max(self.rejoin_index, self.current_waypoint_idx + 1)
-        if self.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window"):
+        if self.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window", "capf", "apf_cauchy", "qvo", "quat_vo", "3dvo", "vo_quat"):
             self.local_path = None
             self.local_guidance.set_path(None)
+            self._ctga_release_radius = None
+            return
+        if self.local_algo in ("apf_sa", "apfsa"):
+            if self.apf_sa_planner is None:
+                self.apf_sa_planner = self._build_apf_sa()
+            target = self._rejoin_target()
+            self.local_path = self.apf_sa_planner.build_path(
+                position,
+                target,
+                static_boxes=static_boxes,
+                dynamic_obstacle=self.get_dynamic_state(),
+            )
+            if self.local_path is None or len(self.local_path) < 2:
+                fallback = np.vstack([position, target])
+                self.local_path = np.asarray(fallback, dtype=float)
+            self.local_guidance.set_path(self.local_path)
+            self.local_guidance.set_target_index(0)
+            self._ctga_release_radius = None
+            return
+        if self.local_algo in ("swarm_apf", "swarm-apf", "swarmapf"):
+            if self.swarm_apf_planner is None:
+                self.swarm_apf_planner = self._build_swarm_apf()
+            target = self._rejoin_target()
+            dynamic_state = self.get_dynamic_state()
+            dynamic_list = [dynamic_state] if dynamic_state is not None else None
+            self.local_path = self.swarm_apf_planner.build_path(
+                position,
+                target,
+                static_boxes=static_boxes,
+                dynamic_obstacles=dynamic_list,
+                neighbors=None,
+            )
+            if self.local_path is None or len(self.local_path) < 2:
+                fallback = np.vstack([position, target])
+                self.local_path = np.asarray(fallback, dtype=float)
+            self.local_guidance.set_path(self.local_path)
+            self.local_guidance.set_target_index(0)
             self._ctga_release_radius = None
             return
         target = self._rejoin_target()
@@ -563,6 +680,10 @@ class IntegratedUAVNavigationPipeline:
     ) -> tuple[np.ndarray, float, float, np.ndarray, float]:
         if self.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window"):
             return self._plan_local_ssadwa(position, velocity, heading, obstacles, dt, threat)
+        if self.local_algo in ("capf", "apf_cauchy"):
+            return self._plan_local_capf(position, velocity, heading, obstacles, dt, threat)
+        if self.local_algo in ("qvo", "quat_vo", "3dvo", "vo_quat"):
+            return self._plan_local_qvo(position, velocity, heading, dt, threat)
         if self.local_path is None or len(self.local_path) < 2:
             fallback = np.vstack([position, self._rejoin_target()])
             self.local_path = np.asarray(fallback, dtype=float)
@@ -605,6 +726,55 @@ class IntegratedUAVNavigationPipeline:
             waypoint,
             dist,
         )
+
+    def _plan_local_capf(
+        self,
+        position: np.ndarray,
+        velocity: np.ndarray,
+        heading: float,
+        obstacles: Optional[Sequence[Sequence[float]]],
+        dt: float,
+        threat: Optional[Dict[str, Any]] = None,
+    ) -> tuple[np.ndarray, float, float, np.ndarray, float]:
+        if self.capf_planner is None:
+            self.capf_planner = self._build_capf()
+        goal = self._rejoin_target()
+        cmd = self.capf_planner.plan(
+            position,
+            velocity,
+            heading,
+            goal,
+            obstacles or [],
+            self.get_dynamic_state(),
+            threat,
+            dt,
+        )
+        waypoint = np.asarray(cmd.lookahead, dtype=float)
+        dist = self._distance_to_target(position, waypoint)
+        return cmd.velocity, cmd.heading, cmd.roll, waypoint, dist
+
+    def _plan_local_qvo(
+        self,
+        position: np.ndarray,
+        velocity: np.ndarray,
+        heading: float,
+        dt: float,
+        threat: Optional[Dict[str, Any]] = None,
+    ) -> tuple[np.ndarray, float, float, np.ndarray, float]:
+        if self.qvo_planner is None:
+            self.qvo_planner = self._build_qvo()
+        goal = self._rejoin_target()
+        cmd = self.qvo_planner.plan(
+            position,
+            velocity,
+            heading,
+            goal,
+            self.get_dynamic_state(),
+            dt,
+        )
+        waypoint = np.asarray(cmd.lookahead, dtype=float)
+        dist = self._distance_to_target(position, waypoint)
+        return cmd.velocity, cmd.heading, cmd.roll, waypoint, dist
 
     def _plan_recovery(
         self, position: np.ndarray, velocity: np.ndarray

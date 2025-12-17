@@ -102,6 +102,11 @@ python plan_static.py --params examples/static_params.json --algo dstar
 # 2) Dinamik engelden kaçış simülasyonu
 python simulate_dynamic_escape.py --anim-out local_output/dynamic_escape.gif
 
+# Lokal algoritmalarin toplu testi icin:
+#   examples/recovery_config.json -> local_avoidance.algorithm = "all"
+# Bu mod tum lokal algoritmalari calistirir, `log.txt` icine tablo yazar ve
+# `local_output/local_karsilastirma.png` uretir.
+
 # Çıktılar local_output/ klasörüne düşer:
 #   - dynamic_escape.png
 #   - dynamic_escape_log.txt

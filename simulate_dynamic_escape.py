@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline dynamic obstacle escape simulation with placeholder local/recovery logic."""
+"""Offline dynamic obstacle escape simulation with multiple local planners."""
 
 from __future__ import annotations
 
@@ -583,6 +583,101 @@ def _plot_escape_with_top_view(
     plt.close(fig)
 
 
+def _plot_local_comparison(
+    bounds,
+    start: np.ndarray,
+    goal: np.ndarray,
+    global_path: List[np.ndarray],
+    static_obstacles: Sequence[Any],
+    dynamic_obs: Dict[str, Any],
+    results: Sequence[Dict[str, Any]],
+    out_path: Path,
+    *,
+    global_label: str,
+) -> None:
+    if not results:
+        return
+
+    labels = [str(r.get("label") or r.get("algo") or "?") for r in results]
+    runtimes = [float(r.get("runtime") or 0.0) for r in results]
+    path_lengths = [float(r.get("path_length") or 0.0) for r in results]
+    node_counts = [int(r.get("node_count") or 0) for r in results]
+
+    fig = plt.figure(figsize=(18, 9))
+    gs = fig.add_gridspec(2, 2, width_ratios=[1.8, 1.0], height_ratios=[1.0, 1.0])
+    ax_map = fig.add_subplot(gs[:, 0])
+    ax_runtime = fig.add_subplot(gs[0, 1])
+    ax_pathlen = fig.add_subplot(gs[1, 1])
+
+    ax_map.set_facecolor("#fdfdfd")
+    ax_map.set_xlim(bounds[0])
+    ax_map.set_ylim(bounds[1])
+    ax_map.set_xlabel("Dogu (m)")
+    ax_map.set_ylabel("Kuzey (m)")
+    ax_map.set_title("Lokal Algoritmalar - Top-Down Karsilastirma")
+    _draw_static_topdown(ax_map, static_obstacles)
+
+    g = np.asarray(global_path, dtype=float)[:, :2]
+    ax_map.plot(g[:, 0], g[:, 1], linestyle="--", color="#616161", linewidth=1.4, label=f"Global Yol ({global_label})")
+    ax_map.scatter([start[0]], [start[1]], c="#00695c", s=50, label="Baslangic")
+    ax_map.scatter([goal[0]], [goal[1]], c="#6a1b9a", s=70, label="Hedef")
+
+    if dynamic_obs:
+        center = np.asarray(dynamic_obs.get("position_enu", [0.0, 0.0, 0.0]), dtype=float)
+        radius = float(dynamic_obs.get("radius_m", 0.0))
+        if radius > 0.0:
+            ax_map.add_patch(
+                patches.Circle(
+                    (center[0], center[1]),
+                    radius,
+                    fill=False,
+                    edgecolor="#212121",
+                    linewidth=1.5,
+                    linestyle="-",
+                )
+            )
+
+    cmap = plt.get_cmap("tab10")
+    for idx, res in enumerate(results):
+        executed = res.get("executed") or []
+        if not executed or len(executed) < 2:
+            continue
+        exe = np.asarray(executed, dtype=float)[:, :2]
+        ax_map.plot(
+            exe[:, 0],
+            exe[:, 1],
+            color=cmap(idx % 10),
+            linewidth=2.1,
+            alpha=0.9,
+            label=str(res.get("label") or res.get("algo") or f"algo-{idx}"),
+        )
+    ax_map.legend(loc="lower right")
+
+    x = np.arange(len(labels))
+    ax_runtime.bar(x, runtimes, color="#42a5f5")
+    ax_runtime.set_xticks(x)
+    ax_runtime.set_xticklabels(labels, rotation=25, ha="right")
+    ax_runtime.set_ylabel("Sure (s)")
+    ax_runtime.set_title("Simulasyon Hesaplama Suresi")
+    ax_runtime.grid(axis="y", alpha=0.25)
+
+    ax_pathlen.bar(x, path_lengths, color="#66bb6a")
+    ax_pathlen.set_xticks(x)
+    ax_pathlen.set_xticklabels(labels, rotation=25, ha="right")
+    ax_pathlen.set_ylabel("Yol Uzunlugu (m)")
+    ax_pathlen.set_title("Toplam Yol Uzunlugu")
+    ax_pathlen.grid(axis="y", alpha=0.25)
+
+    # annotate node counts under path length bars (compact, avoids a 3rd plot)
+    for idx, count in enumerate(node_counts):
+        ax_pathlen.text(idx, 0.02 * max(path_lengths + [1.0]), f"node={count}", ha="center", va="bottom", fontsize=9)
+
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=170)
+    plt.close(fig)
+
+
 def _write_step_log(log_path: Path, records: List[Dict[str, Any]]) -> None:
     lines = ["Dinamik Kacis Simulasyonu"]
     for rec in records:
@@ -761,8 +856,27 @@ def main() -> None:
     local_cfg = recovery_cfg.get("local_avoidance", {}) or {}
     algo_selection = str(local_cfg.get("algorithm", "ctga")).lower()
     if algo_selection == "both":
-        algo_modes = ["ctga", "ssadwa"]
-    elif algo_selection in ("ctga", "ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window"):
+        algo_modes = ["ctga", "ssadwa", "capf", "qvo"]
+    elif algo_selection in ("all", "hepsi"):
+        algo_modes = ["ctga", "ssadwa", "capf", "qvo", "apf_sa", "swarm_apf"]
+    elif algo_selection in (
+        "ctga",
+        "ssadwa",
+        "capf",
+        "apf_cauchy",
+        "apf_sa",
+        "apfsa",
+        "swarm_apf",
+        "swarm-apf",
+        "swarmapf",
+        "qvo",
+        "quat_vo",
+        "3dvo",
+        "vo_quat",
+        "advanced_dwa",
+        "advanced-dwa",
+        "advanced_dynamic_window",
+    ):
         algo_modes = [algo_selection]
     else:
         algo_modes = ["ctga"]
@@ -788,6 +902,14 @@ def main() -> None:
             plot_local_label = "CTGA + L1"
         elif pipeline.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window"):
             plot_local_label = "SSADWA (CPA+DWA)"
+        elif pipeline.local_algo in ("capf", "apf_cauchy"):
+            plot_local_label = "CAPF (Cauchy APF)"
+        elif pipeline.local_algo in ("apf_sa", "apfsa"):
+            plot_local_label = "APF-SA"
+        elif pipeline.local_algo in ("swarm_apf", "swarm-apf", "swarmapf"):
+            plot_local_label = "Swarm-APF"
+        elif pipeline.local_algo in ("qvo", "quat_vo", "3dvo", "vo_quat"):
+            plot_local_label = "QVO (Quat 3D-VO)"
         elif pipeline.local_algo:
             plot_local_label = pipeline.local_algo.upper()
         else:
@@ -866,7 +988,8 @@ def main() -> None:
             idx = metrics["detection_index"]
             detection_txt = f"{idx * args.dt:.0f} s"
 
-        local_label = f"Lokal Planlayici ({plot_local_label})"
+        planner_label = plot_local_label
+        local_label = f"Lokal Planlayici ({planner_label})"
         summary = "\n".join(
             [
                 "Dinamik Engel Kacis Ozeti:",
@@ -914,10 +1037,12 @@ def main() -> None:
         results_summary.append(
             {
                 "algo": algo_choice,
-                "label": local_label,
+                "label": planner_label,
                 "runtime": runtime,
                 "path_length": _path_length(executed),
+                "node_count": int(len(executed)),
                 "metrics": metrics,
+                "executed": [p.tolist() for p in executed],
             }
         )
         last_summary = summary
@@ -927,18 +1052,37 @@ def main() -> None:
         _update_summary_log(log_path, last_summary)
         comp_lines = [
             "Lokal Algoritma Karsilastirmasi:",
-            "  Algoritma        | Sim Sure (s) | Yol Uzunlugu (m) | Lokal Sure (s) | Geri Donus (s) | Tamamlandi",
-            "  -----------------+--------------+------------------+----------------+----------------+-----------",
+            "  Algoritma        | Sim Sure (s) | Yol Uz. (m) | Node (adet) | Lokal Sure (s) | Geri Donus (s) | Tamamlandi",
+            "  -----------------+--------------+------------+------------+----------------+----------------+-----------",
         ]
         for item in results_summary:
             metrics = item["metrics"]
             comp_lines.append(
-                f"  {item['label']:<16} | {item['runtime']:>12.3f} | {item['path_length']:>16.1f} | "
+                f"  {item['label']:<16} | {item['runtime']:>12.3f} | {item['path_length']:>10.1f} | {item['node_count']:>10d} | "
                 f"{metrics['local_duration_s']:>14.1f} | {metrics['recovery_duration_s']:>14.1f} | "
                 f"{'Evet' if metrics.get('completed') else 'Hayir':>9}"
             )
         comparison_section = "\n".join(comp_lines)
         _update_summary_log(log_path, comparison_section, header="Lokal Algoritma Karsilastirmasi")
+
+        if len(results_summary) > 1:
+            comparison_png = Path(args.png_out).with_name("local_karsilastirma.png")
+            dyn_obs_cfg = {}
+            dyn_block = recovery_cfg.get("dynamic", {}) or {}
+            if isinstance(dyn_block, dict):
+                dyn_obs_cfg = dyn_block.get("obstacle", {}) or {}
+            _plot_local_comparison(
+                bounds,
+                np.asarray(static_cfg.get("start", global_path[0]), dtype=float),
+                np.asarray(static_cfg.get("goal", global_path[-1]), dtype=float),
+                global_path,
+                all_obstacles,
+                dyn_obs_cfg,
+                results_summary,
+                comparison_png,
+                global_label=global_label,
+            )
+            print(f"Lokal karsilastirma PNG kaydedildi -> {comparison_png}")
 
 
 if __name__ == "__main__":

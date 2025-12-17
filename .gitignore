@@ -1,7 +1,14 @@
 .uav/
-__Pycache__/
+__pycache__/
 *.pyc
 env_save/
 sim/ardupilot/ardupilot/
 sim/ardupilot/output/
 sim_frames/
+global_output/
+local_output/
+log*.txt
+err.txt
+out.txt
+*.tlog
+*.tlog.raw
