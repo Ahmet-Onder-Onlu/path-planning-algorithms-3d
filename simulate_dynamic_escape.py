@@ -321,9 +321,10 @@ def _animate_escape(
     ax.set_title("Dinamik Engel Kacis Simulasyonu")
     _draw_static_topdown(ax, static_obstacles)
     g = np.asarray(global_path, dtype=float)[:, :2]
+    goal_xy = g[-1]
     ax.plot(g[:, 0], g[:, 1], linestyle="--", color="#757575", linewidth=1.2, label="Global Yol")
     ax.scatter([uav_xy[0, 0]], [uav_xy[0, 1]], c="#00695c", s=40, label="Baslangic")
-    ax.scatter([uav_xy[-1, 0]], [uav_xy[-1, 1]], c="#6a1b9a", s=60, label="Hedef")
+    ax.scatter([goal_xy[0]], [goal_xy[1]], c="#6a1b9a", s=60, label="Hedef")
     trail, = ax.plot([], [], color="#2196f3", linewidth=2.0, label="Takip")
     plane_patch = patches.Polygon(np.zeros((4, 2)), closed=True, color="#1e88e5", alpha=0.85, zorder=5)
     ax.add_patch(plane_patch)
@@ -858,7 +859,7 @@ def main() -> None:
     if algo_selection == "both":
         algo_modes = ["ctga", "ssadwa", "capf", "qvo"]
     elif algo_selection in ("all", "hepsi"):
-        algo_modes = ["ctga", "ssadwa", "capf", "qvo", "apf_sa", "swarm_apf"]
+        algo_modes = ["ctga", "ssadwa", "capf", "qvo", "apf_sa", "swarm_apf", "manka"]
     elif algo_selection in (
         "ctga",
         "ssadwa",
@@ -876,6 +877,7 @@ def main() -> None:
         "advanced_dwa",
         "advanced-dwa",
         "advanced_dynamic_window",
+        "manka",
     ):
         algo_modes = [algo_selection]
     else:
@@ -910,6 +912,8 @@ def main() -> None:
             plot_local_label = "Swarm-APF"
         elif pipeline.local_algo in ("qvo", "quat_vo", "3dvo", "vo_quat"):
             plot_local_label = "QVO (Quat 3D-VO)"
+        elif pipeline.local_algo in ("manka",):
+            plot_local_label = "MANKA (Hybrid Predictive APF)"
         elif pipeline.local_algo:
             plot_local_label = pipeline.local_algo.upper()
         else:
@@ -1017,22 +1021,25 @@ def main() -> None:
             print("Waypoints olusturulamadi (origin bilgisi eksik).")
 
         anim_out = (args.anim_out or "").strip()
-        if anim_out:
-            anim_path = _with_suffix(Path(anim_out), suffix)
-            _animate_escape(
-                bounds,
-                global_path,
-                executed,
-                states,
-                all_obstacles,
-                dynamic_trace,
-                dyn_cfg,
-                anim_path,
-                interval_ms=int(args.anim_interval),
-                dt=float(args.dt),
-                wingspan_m=float(args.wingspan_m),
-            )
-            print(f"Animasyon kaydedildi -> {anim_path}")
+        # Always attempt to save an animation when a path is given; if empty, fall back to PNG name with .gif
+        if not anim_out:
+            fallback_gif = Path(args.png_out).with_suffix(".gif")
+            anim_out = str(fallback_gif)
+        anim_path = _with_suffix(Path(anim_out), suffix)
+        _animate_escape(
+            bounds,
+            global_path,
+            executed,
+            states,
+            all_obstacles,
+            dynamic_trace,
+            dyn_cfg,
+            anim_path,
+            interval_ms=int(args.anim_interval),
+            dt=float(args.dt),
+            wingspan_m=float(args.wingspan_m),
+        )
+        print(f"Animasyon kaydedildi -> {anim_path}")
 
         results_summary.append(
             {

@@ -23,6 +23,7 @@ from path_planner.back_to_global import L1RecoveryPlanner
 from path_planner.local_planner import (
     APFSAPlanner,
     CAPFPlanner,
+    MANKAPlanner,
     QuaternionVOPlanner,
     SSADWAPlanner,
     SwarmAPFPlanner,
@@ -67,6 +68,7 @@ class IntegratedUAVNavigationPipeline:
         self.qvo_planner: Optional[QuaternionVOPlanner] = None
         self.apf_sa_planner: Optional[APFSAPlanner] = None
         self.swarm_apf_planner: Optional[SwarmAPFPlanner] = None
+        self.manka_planner: Optional[MANKAPlanner] = None
         self.dynamic_cfg = cfg.get("dynamic", {}) or {}
         self.nav_state = "normal"
         self.dynamic_obstacle = self._parse_dynamic_obstacle(self.dynamic_cfg.get("obstacle"))
@@ -126,6 +128,8 @@ class IntegratedUAVNavigationPipeline:
             self.apf_sa_planner = self._build_apf_sa()
         if self.local_algo in ("swarm_apf", "swarm-apf", "swarmapf"):
             self.swarm_apf_planner = self._build_swarm_apf()
+        if self.local_algo in ("manka",):
+            self.manka_planner = self._build_manka()
 
     # ------------------------------------------------------------------ utils
     def _load_config(self, config_file: Optional[str]) -> ConfigDict:
@@ -222,6 +226,45 @@ class IntegratedUAVNavigationPipeline:
             cfg = dict(cfg)
             cfg["min_speed_mps"] = max(8.0, 0.35 * self.cruise_speed)
         return SwarmAPFPlanner(cfg)
+
+    def _build_manka(self) -> MANKAPlanner:
+        cfg = self.local_cfg.get("manka", {}) if isinstance(self.local_cfg, dict) else {}
+        cfg = cfg or self.local_cfg or {}
+        cpa_crit = float(cfg.get("cpa_crit_m", max(self.safety_radius, 350.0)))
+        return MANKAPlanner(
+            cruise_speed=self.cruise_speed,
+            max_bank_deg=float(self.pipeline_cfg.get("max_roll_deg", 35.0)),
+            safety_radius=float(self.dynamic_cfg.get("safety_radius_m", self.safety_radius)),
+            k_att=float(cfg.get("k_att", 1.0)),
+            k_rep=float(cfg.get("k_rep", 16.0)),
+            d_safe=float(cfg.get("d_safe_m", 900.0)),
+            d0=float(cfg.get("distance_decay_m", 600.0)),
+            T0=float(cfg.get("time_decay_s", 28.0)),
+            tcpa_soft=float(cfg.get("tcpa_soft_s", 20.0)),
+            cpa_soft=float(cfg.get("cpa_soft_m", max(self.safety_radius, 450.0))),
+            tcpa_crit=float(cfg.get("tcpa_crit_s", 12.0)),
+            cpa_crit=cpa_crit,
+            tcpa_hyst=float(cfg.get("tcpa_hyst_s", cfg.get("tcpa_crit_s", 12.0) + 4.0)),
+            cpa_hyst=float(cfg.get("cpa_hyst_m", cpa_crit + 80.0)),
+            sigma_d=float(cfg.get("sigma_d", 120.0)),
+            horizon_s=float(cfg.get("horizon_s", 4.0)),
+            delta_max_deg=float(cfg.get("delta_max_deg", 45.0)),
+            delta_samples=int(cfg.get("delta_samples", 9)),
+            t_commit=float(cfg.get("commit_time_s", 3.0)),
+            eps_force=float(cfg.get("eps_force", 0.1)),
+            goal_threshold=float(cfg.get("goal_threshold_m", 200.0)),
+            k_def=float(cfg.get("k_def", 0.9)),
+            theta_max_deg=float(cfg.get("theta_max_deg", 18.0)),
+            h_min=float(cfg.get("h_min_m", 60.0)),
+            h_step=float(cfg.get("h_step_m", 60.0)),
+            alpha_climb=float(cfg.get("alpha_climb", 6.0)),
+            alpha_desc=float(cfg.get("alpha_desc", 25.0)),
+            w_obs=float(cfg.get("w_obs", 1.6)),
+            w_goal=float(cfg.get("w_goal", 0.6)),
+            w_turn=float(cfg.get("w_turn", 0.9)),
+            w_fuel=float(cfg.get("w_fuel", 1.2)),
+            w_clear=float(cfg.get("w_clear", 0.4)),
+        )
 
     def _current_waypoint(self) -> np.ndarray:
         return self.global_path[min(self.current_waypoint_idx, len(self.global_path) - 1)]
@@ -581,7 +624,7 @@ class IntegratedUAVNavigationPipeline:
             return
         self.nav_state = "local_avoidance"
         self.local_target_index = max(self.rejoin_index, self.current_waypoint_idx + 1)
-        if self.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window", "capf", "apf_cauchy", "qvo", "quat_vo", "3dvo", "vo_quat"):
+        if self.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window", "capf", "apf_cauchy", "qvo", "quat_vo", "3dvo", "vo_quat", "manka"):
             self.local_path = None
             self.local_guidance.set_path(None)
             self._ctga_release_radius = None
@@ -678,6 +721,8 @@ class IntegratedUAVNavigationPipeline:
         dt: float,
         threat: Optional[Dict[str, Any]] = None,
     ) -> tuple[np.ndarray, float, float, np.ndarray, float]:
+        if self.local_algo in ("manka",):
+            return self._plan_local_manka(position, velocity, heading, obstacles, dt, threat)
         if self.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window"):
             return self._plan_local_ssadwa(position, velocity, heading, obstacles, dt, threat)
         if self.local_algo in ("capf", "apf_cauchy"):
@@ -692,6 +737,32 @@ class IntegratedUAVNavigationPipeline:
         cmd = self.local_guidance.plan(position, velocity)
         waypoint = cmd.target
         self.local_guidance.advance_if_reached(position, self.waypoint_radius * 0.8)
+        dist = self._distance_to_target(position, waypoint)
+        return cmd.velocity, cmd.heading, cmd.roll, waypoint, dist
+
+    def _plan_local_manka(
+        self,
+        position: np.ndarray,
+        velocity: np.ndarray,
+        heading: float,
+        obstacles: Optional[Sequence[Sequence[float]]],
+        dt: float,
+        threat: Optional[Dict[str, Any]] = None,
+    ) -> tuple[np.ndarray, float, float, np.ndarray, float]:
+        if self.manka_planner is None:
+            self.manka_planner = self._build_manka()
+        goal = self._rejoin_target()
+        cmd = self.manka_planner.plan(
+            position,
+            velocity,
+            heading,
+            goal,
+            obstacles or [],
+            self.get_dynamic_state(),
+            threat,
+            dt,
+        )
+        waypoint = np.asarray(cmd.lookahead, dtype=float)
         dist = self._distance_to_target(position, waypoint)
         return cmd.velocity, cmd.heading, cmd.roll, waypoint, dist
 

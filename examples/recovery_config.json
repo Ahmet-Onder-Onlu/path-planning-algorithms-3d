@@ -3,12 +3,14 @@
     "cruise_speed": 50.0,
     "waypoint_radius": 60.0
   },
-  "local_avoidance": {
-    "algorithm": "all",
-    "rejoin_lookahead_m": 800.0,
-    "recovery_l1_distance_m": 220.0,
-    "ctga_dynamic_margin_m": 160.0,
-    "ctga_static_margin_m": 120.0,
+    "local_avoidance": {
+    "algorithm": "ctga",
+      "rejoin_lookahead_m": 800.0,
+      "recovery_l1_distance_m": 220.0,
+      "ctga": {
+      "dynamic_margin_m": 220.0,
+      "static_margin_m": 120.0
+    },
     "apf_sa": {
       "step_size_m": 120.0,
       "max_iters": 600,
@@ -50,6 +52,34 @@
       "window_target_scale": 0.7,
       "ssa_population": 12,
       "ssa_iterations": 12
+    },
+    "manka": {
+      "k_att": 1.0,
+      "k_rep": 16.0,
+      "d_safe_m": 900.0,
+      "distance_decay_m": 600.0,
+      "time_decay_s": 28.0,
+      "tcpa_soft_s": 20.0,
+      "cpa_soft_m": 500.0,
+      "tcpa_crit_s": 12.0,
+      "cpa_crit_m": 420.0,
+      "tcpa_hyst_s": 16.0,
+      "cpa_hyst_m": 500.0,
+      "horizon_s": 4.0,
+      "delta_max_deg": 45.0,
+      "delta_samples": 9,
+      "commit_time_s": 3.0,
+      "goal_threshold_m": 200.0,
+      "theta_max_deg": 18.0,
+      "h_min_m": 60.0,
+      "h_step_m": 60.0,
+      "alpha_climb": 6.0,
+      "alpha_desc": 25.0,
+      "w_obs": 1.6,
+      "w_goal": 0.6,
+      "w_turn": 0.9,
+      "w_fuel": 1.2,
+      "w_clear": 0.4
     }
   },
   "dynamic": {
@@ -58,7 +88,7 @@
     "safety_radius_m": 450.0,
     "tcpa_horizon_s": 75.0,
     "obstacle": {
-      "position_enu": [6897.632, 5077.916, 0.0],
+      "position_enu": [7714.020, 5431.155, 0.0],
       "radius_m": 200.0,
       "height_m": 3100.0,
       "speed_mps": 0.0,
@@ -68,7 +98,7 @@
         "type": "circular",
         "radius_m": 200.0,
         "angular_speed_dps": 5.0,
-        "center_enu": [7127.548, 4887.413, 0.0],
+        "center_enu": [7714.020, 5431.155, 0.0],
         "phase_deg": 0.0,
         "vertical_rate_mps": 0.0
       }
