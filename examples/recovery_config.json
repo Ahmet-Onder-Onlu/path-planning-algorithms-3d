@@ -4,7 +4,7 @@
     "waypoint_radius": 150.0
   },
     "local_avoidance": {
-    "algorithm": "ctga",
+    "algorithm": "hybrid3",
       "rejoin_lookahead_m": 1000.0,
       "recovery_l1_distance_m": 320.0,
       "ctga": {
