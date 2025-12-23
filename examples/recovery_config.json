@@ -4,7 +4,18 @@
     "waypoint_radius": 150.0
   },
     "local_avoidance": {
-    "algorithm": "hybrid3",
+    "algorithm": "ctgav2",
+    "hybrid": {
+      "base_algorithm": "ctga",
+      "ctga_keep_target_on_replan": true,
+      "ctga_exit_when_safe": true,
+      "ctga_replan_interval_s": 0.8,
+      "release_margin_m": 45.0
+    },
+    "ctgav2": {
+      "replan_interval_s": 0.7,
+      "clear_margin_m": 260.0
+    },
       "rejoin_lookahead_m": 1000.0,
       "recovery_l1_distance_m": 320.0,
       "ctga": {

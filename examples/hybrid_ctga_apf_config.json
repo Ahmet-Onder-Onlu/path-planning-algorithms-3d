@@ -1,0 +1,11 @@
+{
+  "hybrid_ctga_apf": {
+    "north_component_threshold_m": 35.0,
+    "switch_hold_s": 1.5,
+    "repulsive_gain": 2.8,
+    "attractive_gain": 1.0,
+    "speed_boost_mps": 12.0,
+    "ctga_release_margin_m": 200.0,
+    "lookahead_after_escape_m": 700.0
+  }
+}

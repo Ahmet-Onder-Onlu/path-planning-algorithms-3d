@@ -60,15 +60,20 @@ class IntegratedUAVNavigationPipeline:
         if corridor_half_width_m is not None:
             self.corridor_half_width = float(corridor_half_width_m)
         self.local_cfg = cfg.get("local_avoidance", {}) or {}
+        self.hybrid_cfg = self.local_cfg.get("hybrid", {}) if isinstance(self.local_cfg, dict) else {}
         ctga_cfg = self.local_cfg.get("ctga", {}) if isinstance(self.local_cfg, dict) else {}
+        ctgav2_cfg = self.local_cfg.get("ctgav2", {}) if isinstance(self.local_cfg, dict) else {}
         algo_raw = str(self.local_cfg.get("algorithm", "ctga")).lower()
         self.hybrid_profile: Optional[str] = None
-        if algo_raw in ("hybrid2", "hybrid3"):
-            self.hybrid_profile = algo_raw
-            self.local_algo = "ctga"
+        if algo_raw in ("hybrid", "hybir", "hybrid2", "hybrid3"):
+            self.hybrid_profile = "hybrid" if algo_raw in ("hybrid", "hybir") else algo_raw
+            base_algo = str(self.hybrid_cfg.get("base_algorithm", "ctga")).lower()
+            self.local_algo = base_algo if base_algo else "ctga"
         else:
             self.local_algo = algo_raw
         if self.local_algo in ("both", "all", "hepsi"):
+            self.local_algo = "ctga"
+        if self.hybrid_profile is not None and self.local_algo not in ("ctga", "ctga + l1"):
             self.local_algo = "ctga"
         self.ssadwa_planner: Optional[SSADWAPlanner] = None
         self.capf_planner: Optional[CAPFPlanner] = None
@@ -137,14 +142,25 @@ class IntegratedUAVNavigationPipeline:
         if replan_interval <= 0.0:
             replan_interval = 1.0 / replan_hz if replan_hz > 1e-6 else 1.0
         self.ctga_replan_interval = max(0.1, replan_interval)
+        ctgav2_replan = ctgav2_cfg.get("replan_interval_s")
+        if ctgav2_replan is not None:
+            self.ctga_replan_interval = max(0.1, float(ctgav2_replan))
+        hybrid_replan = self.hybrid_cfg.get("ctga_replan_interval_s")
+        if hybrid_replan is not None:
+            self.ctga_replan_interval = max(0.1, float(hybrid_replan))
         self._ctga_replan_timer = 0.0
         # Hybrid profile switches
-        self.ctga_keep_target_on_replan = self.hybrid_profile != "hybrid2"
-        self.ctga_exit_when_not_approaching = self.hybrid_profile != "hybrid2"
+        keep_cfg = self.hybrid_cfg.get("ctga_keep_target_on_replan")
+        exit_cfg = self.hybrid_cfg.get("ctga_exit_when_safe")
+        self.ctga_keep_target_on_replan = bool(keep_cfg) if keep_cfg is not None else self.hybrid_profile != "hybrid2"
+        self.ctga_exit_when_not_approaching = bool(exit_cfg) if exit_cfg is not None else self.hybrid_profile != "hybrid2"
+        self.hybrid_release_margin = float(self.hybrid_cfg.get("release_margin_m", 30.0))
+        self.ctgav2_clear_margin = float(ctgav2_cfg.get("clear_margin_m", 0.6 * self.safety_radius))
         self.local_path: Optional[np.ndarray] = None
         self._ctga_release_radius: Optional[float] = None
         self._current_ctga_radius: Optional[float] = None
         self._last_threat = {"risk": False, "distance": float("inf"), "tcpa": float("inf"), "detected": False}
+        self._ctgav2_locked = False
         if self.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window"):
             self.ssadwa_planner = self._build_ssadwa()
         if self.local_algo in ("capf", "apf_cauchy"):
@@ -527,6 +543,34 @@ class IntegratedUAVNavigationPipeline:
             diff = 1e-3
         return -diff
 
+    def _ctgav2_clear_of_obstacle(
+        self, position: np.ndarray, velocity: np.ndarray, threat: Optional[Dict[str, Any]]
+    ) -> bool:
+        """Return True when obstacle is effectively cleared so CTGAV2 can stop replanning."""
+        if not self.dynamic_enabled or self.dynamic_obstacle is None:
+            return True
+        dyn_pos = (
+            np.asarray(self._dynamic_position, dtype=float)
+            if self._dynamic_position is not None
+            else self.dynamic_obstacle["position"]
+        )
+        rel = dyn_pos[:2] - position[:2]
+        dist = float(np.linalg.norm(rel))
+        obs_radius = float(self.dynamic_obstacle.get("radius", 0.0))
+        avoid_radius = obs_radius + max(80.0, self.ctgav2_clear_margin)
+        dot_vel = float(np.dot(rel, velocity[:2]))
+        # If we are moving away (dot_vel < 0) and far enough, consider clear.
+        moving_away = dot_vel < 0.0
+        if moving_away and dist >= avoid_radius:
+            return True
+        if threat:
+            cpa_dist = float(threat.get("cpa_distance", 1e9))
+            approaching = threat.get("approaching", False)
+            risk = threat.get("risk", False)
+            if not risk and not approaching and cpa_dist >= avoid_radius:
+                return True
+        return False
+
     def _cylinder_obstacles(self, static_boxes: Optional[Sequence[Sequence[float]]]) -> List[Tuple[np.ndarray, float]]:
         cylinders: List[Tuple[np.ndarray, float]] = []
         for box in static_boxes or []:
@@ -711,6 +755,7 @@ class IntegratedUAVNavigationPipeline:
             self.local_path = None
             self.local_guidance.set_path(None)
             self._ctga_release_radius = None
+            self._ctgav2_locked = False
             return
         if self.local_algo in ("apf_sa", "apfsa"):
             if self.apf_sa_planner is None:
@@ -748,6 +793,7 @@ class IntegratedUAVNavigationPipeline:
             self.local_guidance.set_path(self.local_path)
             self.local_guidance.set_target_index(0)
             self._ctga_release_radius = None
+            self._ctgav2_locked = False
             return
         target = self._rejoin_target()
         self.local_path = self._build_ctga_path(position, velocity, static_boxes, threat)
@@ -758,6 +804,7 @@ class IntegratedUAVNavigationPipeline:
         self.local_guidance.set_target_index(0)
         self._ctga_release_radius = None
         self._ctga_replan_timer = 0.0
+        self._ctgav2_locked = False
 
     def _enter_recovery_mode(self) -> None:
         if self.nav_state == "recovery":
@@ -773,7 +820,8 @@ class IntegratedUAVNavigationPipeline:
         self.local_path = None
         self.local_guidance.set_path(None)
         if ctga_finished and self._current_ctga_radius is not None:
-            self._ctga_release_radius = self._current_ctga_radius + 30.0
+            margin = max(0.0, float(self.hybrid_release_margin))
+            self._ctga_release_radius = self._current_ctga_radius + margin
         else:
             self._ctga_release_radius = None
 
@@ -818,9 +866,21 @@ class IntegratedUAVNavigationPipeline:
             self.local_path = np.asarray(fallback, dtype=float)
             self.local_guidance.set_path(self.local_path)
             self.local_guidance.set_target_index(0)
-        if self.local_algo in ("ctga", "ctga + l1"):
+        if self.local_algo in ("ctga", "ctga + l1", "ctgav2"):
             self._ctga_replan_timer += float(dt)
-            if self._ctga_replan_timer >= self.ctga_replan_interval:
+            allow_replan = self.local_algo != "ctgav2" or not self._ctgav2_locked
+            approaching = threat.get("approaching") if threat else None
+            should_replan = self._ctga_replan_timer >= self.ctga_replan_interval and allow_replan
+            if self.local_algo == "ctgav2":
+                # Replan only while obstacle still ahead/approaching.
+                if threat:
+                    if not threat.get("risk", False) or approaching is False:
+                        self._ctgav2_locked = self._ctgav2_locked or self._ctgav2_clear_of_obstacle(position, velocity, threat)
+                        should_replan = False
+                else:
+                    self._ctgav2_locked = self._ctgav2_locked or self._ctgav2_clear_of_obstacle(position, velocity, None)
+                    should_replan = should_replan and not self._ctgav2_locked
+            if should_replan:
                 updated = self._build_ctga_path(position, velocity, obstacles, threat)
                 if updated is not None and len(updated) >= 2:
                     current_idx = getattr(self.local_guidance, "_target_index", 0)
@@ -993,6 +1053,10 @@ class IntegratedUAVNavigationPipeline:
             vel_cmd, heading_cmd, roll_cmd, waypoint, dist = self._plan_normal(pos, vel, uav_heading)
 
         self._last_threat = threat
+        algo_label = self.hybrid_profile or self.local_algo
+        local_block: Dict[str, Any] = {"active": self.nav_state != "normal", "algorithm": algo_label}
+        if self.hybrid_profile is not None:
+            local_block["base_algorithm"] = self.local_algo
         return {
             "state": self.nav_state,
             "velocity_command": vel_cmd,
@@ -1000,7 +1064,7 @@ class IntegratedUAVNavigationPipeline:
             "roll_command": roll_cmd,
             "next_waypoint": waypoint,
             "waypoint_distance": dist,
-            "local_avoidance": {"active": self.nav_state != "normal", "algorithm": self.local_algo},
+            "local_avoidance": local_block,
             "collision": {
                 "risk": threat.get("risk", False),
                 "distance_m": threat.get("distance"),

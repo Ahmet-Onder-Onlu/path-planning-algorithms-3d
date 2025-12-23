@@ -855,13 +855,10 @@ def main() -> None:
     global_label = _global_label_from_path(args.global_path)
 
     local_cfg = recovery_cfg.get("local_avoidance", {}) or {}
-    algo_selection = str(local_cfg.get("algorithm", "ctga")).lower()
-    if algo_selection == "both":
-        algo_modes = ["ctga", "ssadwa", "capf", "qvo"]
-    elif algo_selection in ("all", "hepsi"):
-        algo_modes = ["ctga", "ssadwa", "capf", "qvo", "apf_sa", "swarm_apf", "manka"]
-    elif algo_selection in (
+    hybrid_aliases = ("hybrid", "hybir")
+    solo_algorithms = {
         "ctga",
+        "ctgav2",
         "ssadwa",
         "capf",
         "apf_cauchy",
@@ -878,7 +875,15 @@ def main() -> None:
         "advanced-dwa",
         "advanced_dynamic_window",
         "manka",
-    ):
+    }
+    algo_selection = str(local_cfg.get("algorithm", "ctga")).lower()
+    if algo_selection == "both":
+        algo_modes = ["ctga", "ssadwa", "capf", "qvo"]
+    elif algo_selection in ("all", "hepsi"):
+        algo_modes = ["hybrid"] + sorted(solo_algorithms)
+    elif algo_selection in hybrid_aliases:
+        algo_modes = ["hybrid"]
+    elif algo_selection in solo_algorithms:
         algo_modes = [algo_selection]
     else:
         algo_modes = ["ctga"]
@@ -900,8 +905,13 @@ def main() -> None:
             config_overrides=overrides,
             corridor_half_width_m=corridor_half_width,
         )
-        if pipeline.local_algo in ("ctga", "ctga + l1"):
+        active_algo = pipeline.hybrid_profile or pipeline.local_algo
+        if pipeline.hybrid_profile is not None:
+            plot_local_label = f"Hybrid ({pipeline.local_algo.upper()})"
+        elif pipeline.local_algo in ("ctga", "ctga + l1"):
             plot_local_label = "CTGA + L1"
+        elif pipeline.local_algo in ("ctgav2",):
+            plot_local_label = "CTGA v2 (Once + Clear)"
         elif pipeline.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window"):
             plot_local_label = "SSADWA (CPA+DWA)"
         elif pipeline.local_algo in ("capf", "apf_cauchy"):
