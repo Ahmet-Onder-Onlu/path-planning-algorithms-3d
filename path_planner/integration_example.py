@@ -60,6 +60,7 @@ class IntegratedUAVNavigationPipeline:
         if corridor_half_width_m is not None:
             self.corridor_half_width = float(corridor_half_width_m)
         self.local_cfg = cfg.get("local_avoidance", {}) or {}
+        ctga_cfg = self.local_cfg.get("ctga", {}) if isinstance(self.local_cfg, dict) else {}
         self.local_algo = str(self.local_cfg.get("algorithm", "ctga")).lower()
         if self.local_algo in ("both", "all", "hepsi"):
             self.local_algo = "ctga"
@@ -107,13 +108,30 @@ class IntegratedUAVNavigationPipeline:
             max_bank_deg=float(self.pipeline_cfg.get("max_roll_deg", 35.0)),
             cruise_speed=self.cruise_speed,
         )
-        self.local_clearance_margin = float(self.local_cfg.get("ctga_static_margin_m", 120.0))
+        self.local_clearance_margin = float(
+            self.local_cfg.get(
+                "ctga_static_margin_m",
+                ctga_cfg.get("static_margin_m", 120.0),
+            )
+        )
         self.ctga_dynamic_margin = float(
             self.local_cfg.get(
                 "ctga_dynamic_margin_m",
-                min(self.safety_radius, 180.0),
+                ctga_cfg.get("dynamic_margin_m", min(self.safety_radius, 180.0)),
             )
         )
+        self.ctga_radius_buffer_scale = float(
+            self.local_cfg.get("ctga_radius_buffer_scale", ctga_cfg.get("radius_buffer_scale", 0.0))
+        )
+        self.ctga_extra_buffer_m = float(
+            self.local_cfg.get("ctga_extra_buffer_m", ctga_cfg.get("extra_buffer_m", 0.0))
+        )
+        replan_hz = float(self.local_cfg.get("ctga_replan_hz", ctga_cfg.get("replan_hz", 1.0)))
+        replan_interval = float(self.local_cfg.get("ctga_replan_interval_s", ctga_cfg.get("replan_interval_s", 0.0)))
+        if replan_interval <= 0.0:
+            replan_interval = 1.0 / replan_hz if replan_hz > 1e-6 else 1.0
+        self.ctga_replan_interval = max(0.1, replan_interval)
+        self._ctga_replan_timer = 0.0
         self.local_path: Optional[np.ndarray] = None
         self._ctga_release_radius: Optional[float] = None
         self._current_ctga_radius: Optional[float] = None
@@ -525,6 +543,15 @@ class IntegratedUAVNavigationPipeline:
                     return False
         return True
 
+    def _ctga_follow_radius(self) -> float:
+        """Compute CTGA follow radius with dynamic + obstacle-scale buffers."""
+        if not self.dynamic_obstacle:
+            return self.turn_radius_min + 25.0
+        obs_radius = float(self.dynamic_obstacle.get("radius", 0.0))
+        buffer_from_radius = obs_radius * max(0.0, self.ctga_radius_buffer_scale)
+        base = obs_radius + self.ctga_dynamic_margin + buffer_from_radius + max(0.0, self.ctga_extra_buffer_m)
+        return max(base, self.turn_radius_min + 25.0)
+
     def _build_ctga_path(
         self,
         position: np.ndarray,
@@ -568,7 +595,7 @@ class IntegratedUAVNavigationPipeline:
         rejoin = self._rejoin_target()
         target_xy = np.asarray(rejoin[:2], dtype=float)
         start_xy = np.asarray(position[:2], dtype=float)
-        radius_follow = max(float(self.dynamic_obstacle["radius"]) + self.ctga_dynamic_margin, self.turn_radius_min + 25.0)
+        radius_follow = self._ctga_follow_radius()
         self._current_ctga_radius = radius_follow
         vel_xy = np.asarray(velocity[:2], dtype=float)
         if np.linalg.norm(vel_xy) < 1e-3:
@@ -674,6 +701,7 @@ class IntegratedUAVNavigationPipeline:
         self.local_guidance.set_path(self.local_path)
         self.local_guidance.set_target_index(0)
         self._ctga_release_radius = None
+        self._ctga_replan_timer = 0.0
 
     def _enter_recovery_mode(self) -> None:
         if self.nav_state == "recovery":
@@ -734,6 +762,15 @@ class IntegratedUAVNavigationPipeline:
             self.local_path = np.asarray(fallback, dtype=float)
             self.local_guidance.set_path(self.local_path)
             self.local_guidance.set_target_index(0)
+        if self.local_algo in ("ctga", "ctga + l1"):
+            self._ctga_replan_timer += float(dt)
+            if self._ctga_replan_timer >= self.ctga_replan_interval:
+                updated = self._build_ctga_path(position, velocity, obstacles, threat)
+                if updated is not None and len(updated) >= 2:
+                    self.local_path = updated
+                    self.local_guidance.set_path(self.local_path)
+                    self.local_guidance.set_target_index(0)
+                self._ctga_replan_timer = 0.0
         cmd = self.local_guidance.plan(position, velocity)
         waypoint = cmd.target
         self.local_guidance.advance_if_reached(position, self.waypoint_radius * 0.8)

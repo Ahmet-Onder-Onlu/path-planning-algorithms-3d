@@ -1,15 +1,15 @@
 {
   "pipeline": {
-    "cruise_speed": 50.0,
-    "waypoint_radius": 60.0
+    "cruise_speed": 40.0,
+    "waypoint_radius": 150.0
   },
     "local_avoidance": {
     "algorithm": "ctga",
-      "rejoin_lookahead_m": 800.0,
-      "recovery_l1_distance_m": 220.0,
+      "rejoin_lookahead_m": 1000.0,
+      "recovery_l1_distance_m": 320.0,
       "ctga": {
-      "dynamic_margin_m": 220.0,
-      "static_margin_m": 120.0
+      "dynamic_margin_m": 300.0,
+      "static_margin_m": 220.0
     },
     "apf_sa": {
       "step_size_m": 120.0,
