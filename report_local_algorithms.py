@@ -18,6 +18,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+plt.rcParams["font.family"] = "DejaVu Sans"
 import numpy as np
 
 import simulate_dynamic_escape as sim
@@ -106,6 +107,189 @@ def _plot_overlay(global_path: List[np.ndarray], obstacles: List[Any], dyn_cfg: 
     return out_path
 
 
+def _plot_side_overlay(global_path: List[np.ndarray], obstacles: List[Any], dyn_cfg: Dict[str, Any], results: List[Dict[str, Any]]) -> Path:
+    colors = plt.get_cmap("tab10")
+    fig = plt.figure(figsize=(11, 8))
+    ax = fig.add_subplot(111, projection="3d")
+    ax.set_facecolor("#f7fbff")
+
+    g = np.asarray(global_path, dtype=float)
+    ax.plot(g[:, 0], g[:, 1], g[:, 2], linestyle=(0, (4, 2)), color="#424242", linewidth=2.0, label="Global Yol")
+    sim._draw_obstacles(ax, obstacles, color="#90caf9")
+
+    if dyn_cfg:
+        center = np.asarray(dyn_cfg.get("position_enu", [0.0, 0.0, 0.0]), dtype=float)
+        radius = float(dyn_cfg.get("radius_m", 0.0))
+        height = float(dyn_cfg.get("height_m", 0.0))
+        motion_cfg = dyn_cfg.get("motion") or {}
+        draw_center = center.copy()
+        if isinstance(motion_cfg, dict):
+            motion_type = str(motion_cfg.get("type", "")).lower()
+            if motion_type == "circular":
+                orbit_center = np.asarray(motion_cfg.get("center_enu", center.tolist()), dtype=float).reshape(-1)
+                if orbit_center.size < 3:
+                    orbit_center = np.pad(orbit_center, (0, 3 - orbit_center.size), constant_values=0.0)
+                orbit_radius = float(motion_cfg.get("radius_m", 0.0))
+                if orbit_radius > 1e-3:
+                    theta = np.linspace(0, 2 * np.pi, 180)
+                    cx = orbit_center[0] + orbit_radius * np.cos(theta)
+                    cy = orbit_center[1] + orbit_radius * np.sin(theta)
+                    ax.plot(cx, cy, np.full_like(cx, orbit_center[2]), color="#546e7a", linestyle=(0, (2, 2)), linewidth=1.4, alpha=0.8, label="Dinamik Engel Yolu")
+                    phase = np.deg2rad(float(motion_cfg.get("phase_deg", 0.0)))
+                    draw_center = np.array(
+                        [
+                            orbit_center[0] + orbit_radius * np.cos(phase),
+                            orbit_center[1] + orbit_radius * np.sin(phase),
+                            orbit_center[2],
+                        ],
+                        dtype=float,
+                    )
+        if radius > 0.0:
+            sim._draw_dynamic_cylinder(ax, draw_center[:2], radius, draw_center[2], max(height, 0.0), color="#111111")
+
+    for idx, res in enumerate(results):
+        exe = res.get("executed") or []
+        if not exe or len(exe) < 2:
+            continue
+        exe_arr = np.asarray(exe, dtype=float)
+        lbl = res.get("label", res.get("algo", f"algo-{idx}"))
+        ax.plot(exe_arr[:, 0], exe_arr[:, 1], exe_arr[:, 2], color=colors(idx % 10), linewidth=2.1, alpha=0.9, label=lbl)
+        ax.scatter(exe_arr[-1, 0], exe_arr[-1, 1], exe_arr[-1, 2], color=colors(idx % 10), s=24)
+
+    ax.set_xlabel("Dogu (m)")
+    ax.set_ylabel("Kuzey (m)")
+    ax.set_zlabel("Yukseklik (m)")
+    ax.set_title("Lokal Kacis Yollari (Yan 3B Gorunum)")
+    ax.view_init(elev=18, azim=-85)
+    ax.legend(loc="upper left")
+    ax.grid(alpha=0.25)
+
+    out_path = Path("local_output/algoritma_yollari_side3d.png")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=180)
+    plt.close(fig)
+    return out_path
+
+
+def _save_topdown_gif(
+    bounds,
+    global_path: List[np.ndarray],
+    executed: List[np.ndarray],
+    states: List[str],
+    static_obstacles: List[Any],
+    dynamic_trace: List[Any],
+    dynamic_cfg: Dict[str, Any],
+    out_path: Path,
+    *,
+    interval_ms: int,
+    dt: float,
+    wingspan_m: float,
+) -> str:
+    imageio = None
+    pillow_image = None
+    try:
+        import imageio.v2 as imageio  # type: ignore
+    except Exception:
+        try:
+            from PIL import Image as pillow_image  # type: ignore
+        except Exception as exc:
+            print(f"[warn] GIF icin imageio/Pillow yuklenemedi: {exc}")
+            return ""
+
+    if not executed or len(executed) < 2:
+        return ""
+
+    uav_xy = np.asarray(executed, dtype=float)[:, :2]
+    headings = np.zeros_like(uav_xy)
+    if len(uav_xy) >= 2:
+        diffs = np.diff(uav_xy, axis=0)
+        headings[:-1] = diffs
+        headings[-1] = diffs[-1]
+    else:
+        headings[:] = np.array([1.0, 0.0])
+
+    dyn_xy = None
+    dyn_radius = float(dynamic_cfg.get("radius_m", 0.0))
+    if dynamic_trace:
+        coords: List[np.ndarray] = []
+        for entry in dynamic_trace:
+            if entry and entry.get("position"):
+                coords.append(np.asarray(entry["position"][:2], dtype=float))
+        if coords:
+            dyn_xy = np.vstack(coords)
+            if dynamic_trace[0] and dynamic_trace[0].get("radius") is not None:
+                dyn_radius = float(dynamic_trace[0]["radius"])
+    if dyn_xy is None and dynamic_cfg:
+        dyn_xy = np.asarray(dynamic_cfg.get("position_enu", [])[:2], dtype=float).reshape(1, -1)
+        if dyn_xy.size == 0:
+            dyn_xy = None
+
+    state_frames: List[str] = []
+    if states:
+        for idx in range(len(uav_xy)):
+            if idx == 0:
+                state_frames.append(str(states[0]).lower())
+            else:
+                state_frames.append(str(states[min(idx - 1, len(states) - 1)]).lower())
+    else:
+        state_frames = ["normal"] * len(uav_xy)
+
+    fig, ax = plt.subplots(figsize=(7, 7))
+    ax.set_facecolor("#fdfdfd")
+    ax.set_xlim(bounds[0])
+    ax.set_ylim(bounds[1])
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.axis("off")
+    sim._draw_static_topdown(ax, static_obstacles)
+    g = np.asarray(global_path, dtype=float)[:, :2]
+    goal_xy = g[-1]
+    ax.plot(g[:, 0], g[:, 1], linestyle="--", color="#757575", linewidth=1.0)
+    ax.scatter([uav_xy[0, 0]], [uav_xy[0, 1]], c="#00695c", s=30)
+    ax.scatter([goal_xy[0]], [goal_xy[1]], c="#6a1b9a", s=45)
+    trail, = ax.plot([], [], color="#2196f3", linewidth=2.0)
+    plane = ax.scatter([], [], c="#1e88e5", s=max(8.0, 0.1 * wingspan_m), zorder=5)
+    dyn_patch = None
+    if dyn_xy is not None and dyn_xy.size > 0 and dyn_radius > 0.0:
+        dyn_patch = plt.Circle(dyn_xy[0], dyn_radius, fill=False, edgecolor="#212121", linewidth=1.5, linestyle="-")
+        ax.add_patch(dyn_patch)
+    fig.tight_layout(pad=0.1)
+
+    frames = []
+    step = max(1, int(len(uav_xy) / 180))  # cap frames to ~180
+    for idx in range(0, len(uav_xy), step):
+        trail.set_data(uav_xy[: idx + 1, 0], uav_xy[: idx + 1, 1])
+        plane.set_offsets(uav_xy[idx: idx + 1])
+        color = {"normal": "#1e88e5", "local_avoidance": "#d32f2f", "recovery": "#2e7d32"}.get(
+            state_frames[idx], "#1e88e5"
+        )
+        plane.set_color(color)
+        if dyn_patch is not None and dyn_xy is not None:
+            dyn_idx = min(idx, len(dyn_xy) - 1)
+            dyn_patch.center = dyn_xy[dyn_idx]
+        fig.canvas.draw()
+        img = np.asarray(fig.canvas.renderer.buffer_rgba())
+        frames.append(img[:, :, :3].copy())
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if imageio is not None:
+        try:
+            imageio.mimsave(out_path, frames, duration=interval_ms / 1000.0)
+        except Exception as exc:
+            print(f"[warn] GIF kaydedilemedi ({out_path}): {exc}")
+            out_path = Path("")
+    else:
+        try:
+            imgs = [pillow_image.fromarray(f) for f in frames]  # type: ignore[arg-type]
+            imgs[0].save(out_path, save_all=True, append_images=imgs[1:], optimize=False, duration=interval_ms, loop=0)
+        except Exception as exc:
+            print(f"[warn] GIF kaydedilemedi ({out_path}) [Pillow]: {exc}")
+            out_path = Path("")
+    plt.close(fig)
+    return str(out_path) if out_path else ""
+
+
 def main() -> None:
     cfg_path = Path("examples/recovery_config.json")
     static_path = Path("examples/static_params.json")
@@ -116,6 +300,9 @@ def main() -> None:
     global_path = sim._load_path(global_path_json)
     all_obstacles = sim._load_static_obstacles(static_cfg)
     corridor_half_width = sim._corridor_half_width(static_cfg)
+    bounds = static_cfg.get("map_bounds") or [[0.0, 10000.0], [0.0, 10000.0], [0.0, 5000.0]]
+    wingspan_m = float(static_cfg.get("wing_span_m") or static_cfg.get("kanat_acikligi_m") or 12.0)
+    dt = 1.0
 
     local_cfg = recovery_cfg.get("local_avoidance", {}) or {}
     algo_list = _algorithms_from_config(local_cfg)
@@ -125,6 +312,7 @@ def main() -> None:
         per_local = copy.deepcopy(local_cfg)
         per_local["algorithm"] = algo_choice
         overrides = {"local_avoidance": per_local}
+        print(f"[info] {algo_choice.upper()} simulasyonu basliyor...")
         pipeline = IntegratedUAVNavigationPipeline(
             global_path=global_path,
             config_file=str(cfg_path),
@@ -132,17 +320,57 @@ def main() -> None:
             corridor_half_width_m=corridor_half_width,
         )
 
-        executed, states, _, metrics, _ = sim._run_simulation(
-            pipeline,
-            global_path,
-            all_obstacles,
-            dt=1.0,
-            max_steps=600,
-            cruise_speed=float(recovery_cfg.get("pipeline", {}).get("cruise_speed", 50.0)),
-        )
+        label = _pretty_label(algo_choice, pipeline.local_algo)
+        if algo_choice.lower() == "ssadwa":
+            print("[warn] SSADWA algoritmasi raporda atlandi (stabilite problemi).")
+            continue
+
+        dyn_cfg = pipeline.dynamic_cfg.get("obstacle", {}) if pipeline.dynamic_cfg else {}
+        try:
+            executed, states, _, metrics, extra = sim._run_simulation(
+                pipeline,
+                global_path,
+                all_obstacles,
+                dt=dt,
+                max_steps=600,
+                cruise_speed=float(recovery_cfg.get("pipeline", {}).get("cruise_speed", 50.0)),
+            )
+            dynamic_trace = (extra or {}).get("dynamic_trace")
+        except Exception as exc:
+            print(f"[warn] {algo_choice.upper()} simulasyonu hata verdi: {exc}")
+            results.append(
+                {
+                    "algo": algo_choice,
+                    "label": label,
+                    "local_time": 0.0,
+                    "path_len": 0.0,
+                    "completed": False,
+                    "executed": [],
+                    "gif": "",
+                    "error": str(exc),
+                }
+            )
+            continue
 
         path_len = sim._path_length(executed)
-        label = _pretty_label(algo_choice, pipeline.local_algo)
+        print(f"[info] {algo_choice.upper()} icin yol uzunlugu={path_len:.1f}, node={len(executed)}")
+
+        gif_path = _save_topdown_gif(
+            bounds,
+            global_path,
+            executed,
+            states,
+            all_obstacles,
+            dynamic_trace or [],
+            dyn_cfg,
+            Path("local_output") / f"anim_{algo_choice}.gif",
+            interval_ms=120,
+            dt=dt,
+            wingspan_m=wingspan_m,
+        )
+        if gif_path:
+            print(f"[info] {algo_choice.upper()} animasyon kaydedildi -> {gif_path}")
+
         results.append(
             {
                 "algo": algo_choice,
@@ -151,6 +379,7 @@ def main() -> None:
                 "path_len": path_len,
                 "completed": bool(metrics.get("completed", False)),
                 "executed": [p.tolist() for p in executed],
+                "gif": gif_path,
             }
         )
 
@@ -185,7 +414,9 @@ def main() -> None:
     fig.savefig(perf_path, dpi=180)
     plt.close(fig)
 
+    print("[info] Top-down ve yan gorunumler olusturuluyor...")
     traj_path = _plot_overlay(global_path, all_obstacles, recovery_cfg.get("dynamic", {}).get("obstacle", {}) or {}, results)
+    side_path = _plot_side_overlay(global_path, all_obstacles, recovery_cfg.get("dynamic", {}).get("obstacle", {}) or {}, results)
 
     summary = {
         "algoritmalar": results,
@@ -199,6 +430,8 @@ def main() -> None:
         },
         "cikti_grafik": str(perf_path),
         "cikti_yollar": str(traj_path),
+        "cikti_yan3b": str(side_path),
+        "gifler": {r["algo"]: r["gif"] for r in results},
     }
     print(json.dumps(summary, indent=2, ensure_ascii=False))
 
