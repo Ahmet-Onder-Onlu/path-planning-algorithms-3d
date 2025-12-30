@@ -18,9 +18,13 @@
     },
       "rejoin_lookahead_m": 1000.0,
       "recovery_l1_distance_m": 320.0,
-      "ctga": {
-      "dynamic_margin_m": 300.0,
-      "static_margin_m": 220.0
+    "ctga": {
+      "dynamic_margin_m": 450.0,
+      "static_margin_m": 260.0
+    },
+    "ctga_apf": {
+      "dynamic_margin_m": 450.0,
+      "static_margin_m": 260.0
     },
     "apf_sa": {
       "step_size_m": 120.0,

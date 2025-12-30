@@ -7,6 +7,16 @@
   "max_pitch_deg": 12.0,
   "max_roll_deg": 30.0,
   "max_yaw_deg": 30.0,
+  "formation": {
+    "leader_back_m": 100.0,
+    "leader_vertical_m": 0.0,
+    "follower_trail_m": 600.0,
+    "follower_lateral_m": 400.0,
+    "follower_vertical_m": 300.0,
+    "follower_mode": "body",
+    "formation_corridor_margin_m": 50.0,
+    "formation_corridor_margin_z": 30.0
+  },
   "wing_span_m": 120.0,
   "kanat_acikligi_m": 120.0,
   "enable_sfc": true,

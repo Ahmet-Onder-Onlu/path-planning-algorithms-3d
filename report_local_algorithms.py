@@ -13,6 +13,7 @@ import copy
 import json
 from pathlib import Path
 from typing import Any, Dict, List
+import math
 
 import matplotlib
 
@@ -107,7 +108,13 @@ def _plot_overlay(global_path: List[np.ndarray], obstacles: List[Any], dyn_cfg: 
     return out_path
 
 
-def _plot_side_overlay(global_path: List[np.ndarray], obstacles: List[Any], dyn_cfg: Dict[str, Any], results: List[Dict[str, Any]]) -> Path:
+def _plot_side_overlay(
+    global_path: List[np.ndarray],
+    obstacles: List[Any],
+    dyn_cfg: Dict[str, Any],
+    results: List[Dict[str, Any]],
+    bounds: List[List[float]] | None = None,
+) -> Path:
     colors = plt.get_cmap("tab10")
     fig = plt.figure(figsize=(11, 8))
     ax = fig.add_subplot(111, projection="3d")
@@ -117,6 +124,7 @@ def _plot_side_overlay(global_path: List[np.ndarray], obstacles: List[Any], dyn_
     ax.plot(g[:, 0], g[:, 1], g[:, 2], linestyle=(0, (4, 2)), color="#424242", linewidth=2.0, label="Global Yol")
     sim._draw_obstacles(ax, obstacles, color="#90caf9")
 
+    orbit_plotted = False
     if dyn_cfg:
         center = np.asarray(dyn_cfg.get("position_enu", [0.0, 0.0, 0.0]), dtype=float)
         radius = float(dyn_cfg.get("radius_m", 0.0))
@@ -131,10 +139,20 @@ def _plot_side_overlay(global_path: List[np.ndarray], obstacles: List[Any], dyn_
                     orbit_center = np.pad(orbit_center, (0, 3 - orbit_center.size), constant_values=0.0)
                 orbit_radius = float(motion_cfg.get("radius_m", 0.0))
                 if orbit_radius > 1e-3:
-                    theta = np.linspace(0, 2 * np.pi, 180)
+                    theta = np.linspace(0, 2 * np.pi, 240)
                     cx = orbit_center[0] + orbit_radius * np.cos(theta)
                     cy = orbit_center[1] + orbit_radius * np.sin(theta)
-                    ax.plot(cx, cy, np.full_like(cx, orbit_center[2]), color="#546e7a", linestyle=(0, (2, 2)), linewidth=1.4, alpha=0.8, label="Dinamik Engel Yolu")
+                    ax.plot(
+                        cx,
+                        cy,
+                        np.full_like(cx, orbit_center[2]),
+                        color="#1b1b1b",
+                        linestyle=(0, (4, 4)),
+                        linewidth=1.6,
+                        alpha=0.9,
+                        label="Dinamik Engel Yolu",
+                    )
+                    orbit_plotted = True
                     phase = np.deg2rad(float(motion_cfg.get("phase_deg", 0.0)))
                     draw_center = np.array(
                         [
@@ -145,7 +163,7 @@ def _plot_side_overlay(global_path: List[np.ndarray], obstacles: List[Any], dyn_
                         dtype=float,
                     )
         if radius > 0.0:
-            sim._draw_dynamic_cylinder(ax, draw_center[:2], radius, draw_center[2], max(height, 0.0), color="#111111")
+            sim._draw_dynamic_cylinder(ax, draw_center[:2], radius, draw_center[2], max(height, 0.0), color="#0d47a1")
 
     for idx, res in enumerate(results):
         exe = res.get("executed") or []
@@ -155,6 +173,11 @@ def _plot_side_overlay(global_path: List[np.ndarray], obstacles: List[Any], dyn_
         lbl = res.get("label", res.get("algo", f"algo-{idx}"))
         ax.plot(exe_arr[:, 0], exe_arr[:, 1], exe_arr[:, 2], color=colors(idx % 10), linewidth=2.1, alpha=0.9, label=lbl)
         ax.scatter(exe_arr[-1, 0], exe_arr[-1, 1], exe_arr[-1, 2], color=colors(idx % 10), s=24)
+
+    if bounds and len(bounds) >= 3:
+        ax.set_xlim(bounds[0])
+        ax.set_ylim(bounds[1])
+        ax.set_zlim(bounds[2])
 
     ax.set_xlabel("Dogu (m)")
     ax.set_ylabel("Kuzey (m)")
@@ -185,6 +208,12 @@ def _save_topdown_gif(
     interval_ms: int,
     dt: float,
     wingspan_m: float,
+    algo_label: str,
+    radar_m: float = 1000.0,
+    safety_m: float = 1200.0,
+    min_r_m: float | None = None,
+    v_min_mps: float | None = None,
+    phi_max_deg: float | None = None,
 ) -> str:
     imageio = None
     pillow_image = None
@@ -235,39 +264,86 @@ def _save_topdown_gif(
     else:
         state_frames = ["normal"] * len(uav_xy)
 
-    fig, ax = plt.subplots(figsize=(7, 7))
+    fig, ax = plt.subplots(figsize=(7.5, 7.5))
     ax.set_facecolor("#fdfdfd")
     ax.set_xlim(bounds[0])
     ax.set_ylim(bounds[1])
-    ax.set_xticks([])
-    ax.set_yticks([])
-    ax.axis("off")
+    ax.set_xlabel("Doğu (m)")
+    ax.set_ylabel("Kuzey (m)")
+    ax.ticklabel_format(useOffset=False)
+    ax.set_title("Dinamik Engel Kaçış Animasyonu")
     sim._draw_static_topdown(ax, static_obstacles)
     g = np.asarray(global_path, dtype=float)[:, :2]
     goal_xy = g[-1]
-    ax.plot(g[:, 0], g[:, 1], linestyle="--", color="#757575", linewidth=1.0)
-    ax.scatter([uav_xy[0, 0]], [uav_xy[0, 1]], c="#00695c", s=30)
-    ax.scatter([goal_xy[0]], [goal_xy[1]], c="#6a1b9a", s=45)
-    trail, = ax.plot([], [], color="#2196f3", linewidth=2.0)
-    plane = ax.scatter([], [], c="#1e88e5", s=max(8.0, 0.1 * wingspan_m), zorder=5)
+    ax.plot(g[:, 0], g[:, 1], linestyle="--", color="#424242", linewidth=1.2, label="Global Yol")
+    ax.scatter([uav_xy[0, 0]], [uav_xy[0, 1]], c="#00695c", s=35, label="Başlangıç")
+    ax.scatter([goal_xy[0]], [goal_xy[1]], c="#6a1b9a", s=50, label="Hedef")
+    trail, = ax.plot([], [], color="#2196f3", linewidth=2.2, label="Takip")
+    plane = ax.scatter([], [], c="#1e88e5", s=max(12.0, 0.12 * wingspan_m), zorder=5)
     dyn_patch = None
     if dyn_xy is not None and dyn_xy.size > 0 and dyn_radius > 0.0:
         dyn_patch = plt.Circle(dyn_xy[0], dyn_radius, fill=False, edgecolor="#212121", linewidth=1.5, linestyle="-")
         ax.add_patch(dyn_patch)
-    fig.tight_layout(pad=0.1)
+    info_txt = ax.text(
+        0.02,
+        0.97,
+        "",
+        transform=ax.transAxes,
+        va="top",
+        ha="left",
+        fontsize=10,
+        color="#212121",
+        bbox=dict(boxstyle="round,pad=0.25", facecolor="#ffffff", edgecolor="#bdbdbd", alpha=0.9),
+    )
+    fig.subplots_adjust(top=0.93, left=0.08, right=0.98, bottom=0.08)
+
+    state_colors = {"normal": "#1e88e5", "local_avoidance": "#d32f2f", "recovery": "#2e7d32"}
+    local_start_idx = None
+    rejoin_idx = None
+    for idx, st in enumerate(state_frames):
+        if st == "local_avoidance" and local_start_idx is None:
+            local_start_idx = idx
+        if st == "normal" and local_start_idx is not None and rejoin_idx is None and idx > local_start_idx:
+            rejoin_idx = idx
 
     frames = []
     step = max(1, int(len(uav_xy) / 180))  # cap frames to ~180
     for idx in range(0, len(uav_xy), step):
         trail.set_data(uav_xy[: idx + 1, 0], uav_xy[: idx + 1, 1])
+        trail.set_color(state_colors.get(state_frames[idx], "#1e88e5"))
         plane.set_offsets(uav_xy[idx: idx + 1])
-        color = {"normal": "#1e88e5", "local_avoidance": "#d32f2f", "recovery": "#2e7d32"}.get(
-            state_frames[idx], "#1e88e5"
-        )
+        color = state_colors.get(state_frames[idx], "#1e88e5")
         plane.set_color(color)
         if dyn_patch is not None and dyn_xy is not None:
             dyn_idx = min(idx, len(dyn_xy) - 1)
             dyn_patch.center = dyn_xy[dyn_idx]
+        min_r_txt = ""
+        if min_r_m is not None:
+            vtxt = f", vmin={v_min_mps:.0f} m/s" if v_min_mps is not None else ""
+            ptxt = f", φmax={phi_max_deg:.0f}°" if phi_max_deg is not None else ""
+            min_r_txt = f" | Min R: {min_r_m:.0f} m{vtxt}{ptxt}"
+        info_txt.set_text(
+            f"Algoritma: {algo_label}\nAlgılama: {radar_m:.0f} m{min_r_txt}\n"
+            f"t={idx*dt:4.0f} s | Durum: {state_frames[idx]}"
+        )
+        if local_start_idx is not None and idx >= local_start_idx:
+            ax.scatter(
+                [uav_xy[local_start_idx, 0]],
+                [uav_xy[local_start_idx, 1]],
+                c="#d32f2f",
+                s=26,
+                marker="x",
+                zorder=6,
+            )
+        if rejoin_idx is not None and idx >= rejoin_idx:
+            ax.scatter(
+                [uav_xy[rejoin_idx, 0]],
+                [uav_xy[rejoin_idx, 1]],
+                c="#1e88e5",
+                s=26,
+                marker="D",
+                zorder=6,
+            )
         fig.canvas.draw()
         img = np.asarray(fig.canvas.renderer.buffer_rgba())
         frames.append(img[:, :, :3].copy())
@@ -303,6 +379,14 @@ def main() -> None:
     bounds = static_cfg.get("map_bounds") or [[0.0, 10000.0], [0.0, 10000.0], [0.0, 5000.0]]
     wingspan_m = float(static_cfg.get("wing_span_m") or static_cfg.get("kanat_acikligi_m") or 12.0)
     dt = 1.0
+    v_min_mps = float(static_cfg.get("speed", 0.0))
+    phi_max_deg = float(static_cfg.get("max_roll_deg", 0.0))
+    min_r_m = None
+    if v_min_mps > 0.0 and phi_max_deg > 0.0:
+        try:
+            min_r_m = (v_min_mps**2) / (9.81 * math.tan(math.radians(phi_max_deg)))
+        except Exception:
+            min_r_m = None
 
     local_cfg = recovery_cfg.get("local_avoidance", {}) or {}
     algo_list = _algorithms_from_config(local_cfg)
@@ -367,6 +451,12 @@ def main() -> None:
             interval_ms=120,
             dt=dt,
             wingspan_m=wingspan_m,
+            algo_label=label,
+            radar_m=1000.0,
+            safety_m=200.0,
+            min_r_m=min_r_m,
+            v_min_mps=v_min_mps,
+            phi_max_deg=phi_max_deg,
         )
         if gif_path:
             print(f"[info] {algo_choice.upper()} animasyon kaydedildi -> {gif_path}")
@@ -416,7 +506,13 @@ def main() -> None:
 
     print("[info] Top-down ve yan gorunumler olusturuluyor...")
     traj_path = _plot_overlay(global_path, all_obstacles, recovery_cfg.get("dynamic", {}).get("obstacle", {}) or {}, results)
-    side_path = _plot_side_overlay(global_path, all_obstacles, recovery_cfg.get("dynamic", {}).get("obstacle", {}) or {}, results)
+    side_path = _plot_side_overlay(
+        global_path,
+        all_obstacles,
+        recovery_cfg.get("dynamic", {}).get("obstacle", {}) or {},
+        results,
+        bounds=bounds,
+    )
 
     summary = {
         "algoritmalar": results,

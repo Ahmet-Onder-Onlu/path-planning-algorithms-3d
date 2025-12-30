@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse, json
 from pathlib import Path
 import time
+import math
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
@@ -21,6 +22,7 @@ from path_planner.no_fly_zones.geometry import (
     polygon_z_range,
     obstacle_bounds,
 )
+
 
 def _resample_by_axis_spacing(path_xyz: np.ndarray, axis_spacing):
     try:
@@ -120,6 +122,204 @@ def _compute_corridor_paths(path_xyz: np.ndarray, half_width: float):
     left[:, 0:2] = left_xy
     right[:, 0:2] = right_xy
     return left, right
+
+
+def _path_frames(path_xyz: np.ndarray):
+    """Return forward and lateral unit vectors for each waypoint (XY-based)."""
+    arr = np.asarray(path_xyz, dtype=float)
+    if arr.ndim != 2 or arr.shape[0] < 2:
+        return None, None
+    xy = arr[:, 0:2]
+    tangents = np.zeros_like(xy)
+    tangents[1:-1] = xy[2:] - xy[:-2]
+    tangents[0] = xy[1] - xy[0]
+    tangents[-1] = xy[-1] - xy[-2]
+    norms = np.linalg.norm(tangents, axis=1, keepdims=True)
+    norms[norms < 1e-9] = 1.0
+    forward_xy = tangents / norms
+    lateral_xy = np.stack([-forward_xy[:, 1], forward_xy[:, 0]], axis=1)
+    forward = np.column_stack([forward_xy, np.zeros(len(forward_xy))])
+    lateral = np.column_stack([lateral_xy, np.zeros(len(lateral_xy))])
+    return forward, lateral
+
+
+def _build_formation_paths(reference_path: np.ndarray, formation_cfg: dict, obstacles):
+    """Compute leader/follower tracks around the virtual (reference) path."""
+    ref = np.asarray(reference_path, dtype=float)
+    if ref.ndim != 2 or ref.shape[0] < 2:
+        return {}
+    cfg = dict(formation_cfg or {})
+    forward, lateral = _path_frames(ref)
+    if forward is None or lateral is None:
+        return {}
+
+    def _offset_body(trail_m: float, lateral_m: float = 0.0, vertical_m: float = 0.0):
+        out = []
+        for idx, pt in enumerate(ref):
+            fwd = forward[idx]
+            lat = lateral[idx]
+            delta = (-abs(trail_m)) * fwd + float(lateral_m) * lat
+            delta[2] += float(vertical_m)
+            out.append(pt + delta)
+        return np.asarray(out, dtype=float)
+
+    leader_back = float(cfg.get("leader_back_m", cfg.get("virtual_leader_back_m", 100.0)))
+    follower_trail = float(cfg.get("follower_trail_m", cfg.get("follower_back_m", 600.0)))
+    follower_lat = float(cfg.get("follower_lateral_m", 400.0))
+    follower_vert = float(cfg.get("follower_vertical_m", 300.0))
+    follower_mode = str(cfg.get("follower_mode", cfg.get("offset_mode", "body"))).lower()
+
+    leader_path = _offset_body(leader_back, 0.0, float(cfg.get("leader_vertical_m", 0.0)))
+
+    if follower_mode == "enu":
+        base_off = np.asarray(cfg.get("follower_offset_enu", [400.0, 600.0, 300.0]), dtype=float).reshape(-1)
+        if base_off.size < 3:
+            base_off = np.pad(base_off, (0, 3 - base_off.size), mode="constant")
+        follower_path = ref + np.array([base_off[0], base_off[1], base_off[2]])
+        meta_mode = "enu-fixed"
+    else:
+        follower_path = _offset_body(follower_trail, follower_lat, follower_vert)
+        meta_mode = "body-heading"
+
+    warnings = []
+    for name, path in (("leader", leader_path), ("follower", follower_path)):
+        val = validate_path(path, obstacles)
+        if not val.get("ok"):
+            warnings.append(f"{name}: gecersiz yol")
+        elif val.get("collides"):
+            warnings.append(f"{name}: engellerle catismasi var (offset buyuk olabilir)")
+
+    return {
+        "leader": leader_path,
+        "follower": follower_path,
+        "mode": meta_mode,
+        "params": {
+            "leader_back_m": leader_back,
+            "leader_vertical_m": float(cfg.get("leader_vertical_m", 0.0)),
+            "follower_trail_m": follower_trail,
+            "follower_lateral_m": follower_lat,
+            "follower_vertical_m": follower_vert,
+            "follower_mode": meta_mode,
+        },
+        "warnings": warnings,
+    }
+
+
+def _cum_lengths(path: np.ndarray) -> np.ndarray:
+    segs = np.linalg.norm(np.diff(path[:, :3], axis=0), axis=1)
+    return np.concatenate([[0.0], np.cumsum(segs)])
+
+
+def _interp_path_by_s(path: np.ndarray, s_query: float, cum: Optional[np.ndarray] = None) -> np.ndarray:
+    arr = np.asarray(path, dtype=float)
+    if cum is None:
+        cum = _cum_lengths(arr)
+    s_clamped = min(max(0.0, s_query), float(cum[-1]))
+    idx = np.searchsorted(cum, s_clamped, side="right") - 1
+    idx = max(0, min(idx, len(arr) - 2))
+    s0, s1 = cum[idx], cum[idx + 1]
+    if s1 - s0 < 1e-9:
+        return arr[idx]
+    ratio = (s_clamped - s0) / (s1 - s0)
+    return arr[idx] + ratio * (arr[idx + 1] - arr[idx])
+
+
+def _curvature_signed_xy(path: np.ndarray) -> np.ndarray:
+    xy = np.asarray(path[:, :2], dtype=float)
+    n = len(xy)
+    if n < 3:
+        return np.zeros(n, dtype=float)
+    kappa = np.zeros(n, dtype=float)
+    for i in range(1, n - 1):
+        p_prev, p, p_next = xy[i - 1], xy[i], xy[i + 1]
+        dx1, dy1 = p[0] - p_prev[0], p[1] - p_prev[1]
+        dx2, dy2 = p_next[0] - p[0], p_next[1] - p[1]
+        cross = dx1 * dy2 - dy1 * dx2
+        dot = dx1 * dx2 + dy1 * dy2
+        denom = (math.hypot(dx1, dy1) * math.hypot(dx2, dy2))
+        if denom < 1e-9:
+            kappa[i] = 0.0
+            continue
+        angle = math.atan2(cross, dot)
+        chord = math.hypot(p_next[0] - p_prev[0], p_next[1] - p_prev[1])
+        if chord < 1e-6:
+            kappa[i] = 0.0
+        else:
+            kappa[i] = 2.0 * math.sin(angle) / max(chord, 1e-9)
+    kappa[0] = kappa[1]
+    kappa[-1] = kappa[-2]
+    return kappa
+
+
+def _draw_obstacles_topdown(ax, obstacles):
+    for obs in obstacles or []:
+        if isinstance(obs, dict) and obs.get("type") == "polygon":
+            verts = np.asarray(obs.get("vertices", []), dtype=float)
+            if verts.ndim == 2 and verts.shape[0] >= 3:
+                poly = plt.Polygon(verts[:, :2], closed=True, fill=False, edgecolor="#b0bec5", linewidth=1.0, linestyle="--")
+                ax.add_patch(poly)
+            continue
+        arr = np.asarray(obs, dtype=float).reshape(-1)
+        if arr.size >= 6:
+            xmin, ymin, _, xmax, ymax, _ = obstacle_bounds(arr[:6])
+            rect = plt.Rectangle((xmin, ymin), xmax - xmin, ymax - ymin, fill=False, edgecolor="#b0bec5", linewidth=1.0, linestyle="--")
+            ax.add_patch(rect)
+        elif arr.size >= 5:
+            ox, oy, _, radius, _ = arr[:5]
+            circ = plt.Circle((ox, oy), radius, fill=False, edgecolor="#b0bec5", linewidth=1.0)
+            ax.add_patch(circ)
+
+
+def _inflate_obstacles_for_formation(obstacles, formation_cfg):
+    if not formation_cfg:
+        return obstacles
+    cfg = dict(formation_cfg)
+    lat = abs(float(cfg.get("follower_lateral_m", cfg.get("follower_offset_enu", [0, 0, 0])[0] if isinstance(cfg.get("follower_offset_enu"), (list, tuple)) else 0.0)))
+    vert = abs(float(cfg.get("follower_vertical_m", cfg.get("follower_offset_enu", [0, 0, 0])[2] if isinstance(cfg.get("follower_offset_enu"), (list, tuple)) else 0.0)))
+    margin_xy = max(lat, float(cfg.get("formation_corridor_margin_m", 50.0)))
+    margin_z = max(vert, float(cfg.get("formation_corridor_margin_z", 30.0)))
+    inflated = []
+    for obs in obstacles or []:
+        if isinstance(obs, dict) and obs.get("type") == "polygon":
+            verts = np.asarray(obs.get("vertices", []), dtype=float)
+            if verts.ndim == 2 and verts.shape[0] >= 3:
+                centroid = np.mean(verts, axis=0)
+                inflated_verts = []
+                for v in verts:
+                    vec = v - centroid
+                    norm = np.linalg.norm(vec)
+                    if norm < 1e-6:
+                        inflated_verts.append(v)
+                    else:
+                        inflated_verts.append(v + vec / norm * margin_xy)
+                inflated.append(
+                    {
+                        **obs,
+                        "vertices": np.asarray(inflated_verts, dtype=float).tolist(),
+                        "z_min": float(obs.get("z_min", 0.0) - margin_z),
+                        "z_max": float(obs.get("z_max", margin_z) + margin_z),
+                    }
+                )
+            else:
+                inflated.append(obs)
+            continue
+        arr = np.asarray(obs, dtype=float).reshape(-1)
+        if arr.size >= 6:
+            xmin, ymin, zmin, xmax, ymax, zmax = obstacle_bounds(arr[:6])
+            xmin -= margin_xy; ymin -= margin_xy
+            xmax += margin_xy; ymax += margin_xy
+            inflated.append([xmin, ymin, zmin - margin_z, xmax, ymax, zmax + margin_z])
+        elif arr.size >= 5:
+            ox, oy, oz0, radius, height = arr[:5]
+            inflated.append([ox, oy, oz0 - margin_z, radius + margin_xy, height + 2 * margin_z])
+        else:
+            inflated.append(obs)
+    return inflated
+
+
+def _save_formation_gif(base_path: np.ndarray, formation: dict, obstacles, speed_mps: float, out_path: Path, cfg: dict):
+    # GIF üretimi isteğe bağlıydı; global çıktılarda devre dışı.
+    return
 
 
 def _algo_display_name(name: str) -> str:
@@ -246,6 +446,7 @@ def _plot_comparison(
     out_path: Path,
     corridor_half_width: float,
     view: str = "perspective",
+    info: Optional[dict] = None,
 ):
     if not results:
         return
@@ -378,6 +579,33 @@ def _plot_comparison(
                         )
                         if idx == 0:
                             corridor_label_used = True
+        formation = res.get("formation") or {}
+        leader = formation.get("leader")
+        follower = formation.get("follower")
+        if leader is not None and len(leader) > 1:
+            lp = np.asarray(leader, float)
+            ax.plot(
+                lp[:, 0],
+                lp[:, 1],
+                lp[:, 2] if lp.shape[1] >= 3 else np.zeros(len(lp)),
+                color=_mix_with_white(color_raw.get(algo_key, "#555555"), mix=0.15),
+                linewidth=1.4,
+                linestyle=(0, (3, 1)),
+                alpha=0.9,
+                label=f"{display_name} Lider (sanal arka ofset)",
+            )
+        if follower is not None and len(follower) > 1:
+            fp = np.asarray(follower, float)
+            ax.plot(
+                fp[:, 0],
+                fp[:, 1],
+                fp[:, 2] if fp.shape[1] >= 3 else np.zeros(len(fp)),
+                color=_mix_with_white(color_bs.get(algo_key, "#2ca02c"), mix=0.2),
+                linewidth=1.4,
+                linestyle=(0, (2, 2)),
+                alpha=0.9,
+                label=f"{display_name} Takipci",
+            )
 
     ax.scatter(
         [start[0]],
@@ -417,7 +645,7 @@ def _plot_comparison(
     ax.grid(color="#d0d0d0", linestyle="--", linewidth=0.6, alpha=0.6)
 
     fig.suptitle(
-        "Sabit Kanatl\u0131 \u0130HA'larda Guven Koridoru Olusturulmas\u0131",
+        "Lider-Takip\u00e7i Yol Planlama ve Guven Koridoru",
         fontsize=18,
         fontweight="bold",
         color="#1b2a45",
@@ -472,12 +700,41 @@ def _plot_comparison(
         bbox=dict(boxstyle="round,pad=0.35", facecolor="white", alpha=0.9, edgecolor="#bbbbbb"),
     )
 
+    if info:
+        kin = info.get("kinematic") or {}
+        form = info.get("formation") or {}
+        lines = ["Formasyon ve K\u0131s\u0131tlar:"]
+        lines.append(f"  V_stall (min): {kin.get('v_stall', 'NA'):.1f} m/s" if kin else "  V_stall (min): NA")
+        lines.append(f"  V_stall(phi_max): {kin.get('v_stall_turn', 'NA'):.1f} m/s" if kin else "  V_stall(phi_max): NA")
+        lines.append(f"  R_min (phi_max): {kin.get('r_min_eff', 'NA'):.1f} m" if kin else "  R_min: NA")
+        lines.append(f"  Max donus orani: {kin.get('turn_rate_max', 'NA'):.3f} rad/s" if kin else "  Max donus: NA")
+        if form:
+            lines.append(
+                f"  Lider ofset: -{form.get('leader_back_m', 0.0)} m (Do\u011fu-bati/kuzey-g\u00fcney arka)"
+            )
+            lines.append(
+                f"  Follower ofset: trail {form.get('follower_trail_m', 0.0)} m, lat {form.get('follower_lateral_m', 0.0)} m, dz {form.get('follower_vertical_m', 0.0)} m"
+            )
+            lines.append(
+                f"  Formasyon koridoru: XY +/{form.get('formation_corridor_margin_m', 0.0)} m, Z +/{form.get('formation_corridor_margin_z', 0.0)} m"
+            )
+        fig.text(
+            0.70,
+            0.015,
+            "\n".join(lines),
+            fontsize=9,
+            family="monospace",
+            va="bottom",
+            ha="left",
+            bbox=dict(boxstyle="round,pad=0.35", facecolor="white", alpha=0.9, edgecolor="#bbbbbb"),
+        )
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.tight_layout(rect=[0, 0.05, 1, 1])
     fig.savefig(out_path, dpi=220)
     plt.close(fig)
 
-def _run_single(algo: str, graph, samples, start, goal, obstacles, kinematic, out_dir: Path, bounds, start_yaw_deg, waypoint_axis_spacing=None):
+def _run_single(algo: str, graph, samples, start, goal, obstacles, kinematic, out_dir: Path, bounds, start_yaw_deg, waypoint_axis_spacing=None, formation_cfg=None):
     algo = algo.strip().lower()
     r_min = kinematic["r_min"]; speed = kinematic["speed"]
     max_pitch_deg = kinematic["max_pitch_deg"]; max_roll_deg = kinematic["max_roll_deg"]; max_yaw_deg = kinematic["max_yaw_deg"]
@@ -509,6 +766,9 @@ def _run_single(algo: str, graph, samples, start, goal, obstacles, kinematic, ou
             json.dumps({"algorithm": algo_label, "points_enu": final_np.tolist()}, indent=2),
             encoding="utf-8",
         )
+        formation = None
+        if formation_cfg:
+            formation = _build_formation_paths(final_np, formation_cfg, obstacles)
         comp_time = float(stats_local.get("time", comp_override if comp_override is not None else time.perf_counter() - t0))
         return {
             "algo": algo_label,
@@ -520,6 +780,7 @@ def _run_single(algo: str, graph, samples, start, goal, obstacles, kinematic, ou
             "raw_path": path_arr,
             "smooth": final_np,
             "relaxed": relaxed,
+            "formation": formation,
         }
 
     if algo.startswith("dstar") or algo == "d*lite" or algo == "dstar_lite":
@@ -621,11 +882,15 @@ def main():
     corridor_half_width = 0.5 * wing_span_m if enable_sfc else 0.0
     max_pitch_deg=float(cfg.get("max_pitch_deg",12.0)); max_roll_deg=float(cfg.get("max_roll_deg",30.0)); max_yaw_deg=float(cfg.get("max_yaw_deg",30.0))
     start=_as_np3(cfg.get("start")); goal=_as_np3(cfg.get("goal")); start_yaw_deg=cfg.get("start_yaw_deg",None)
-    obstacles=_load_obstacles_with_hazards(cfg); sampling_mode=(cfg.get("sampling_mode") or "gaussian").strip().lower()
+    obstacles_raw=_load_obstacles_with_hazards(cfg)
+    formation_cfg = cfg.get("formation")
+    obstacles=_inflate_obstacles_for_formation(obstacles_raw, formation_cfg)
+    sampling_mode=(cfg.get("sampling_mode") or "gaussian").strip().lower()
     bias_ratio=float(cfg.get("obstacle_bias_ratio",0.5)); sigma_scale=float(cfg.get("obstacle_sigma_scale",1.0))
     seed=cfg.get("seed",None); 
     if seed is not None: np.random.seed(int(seed))
     bounds=_bounds_from_config(cfg, start, goal, obstacles)
+    formation_cfg = cfg.get("formation")
     t_graph0 = time.perf_counter()
     if sampling_mode in ("gaussian","biased","obstacle"):
         samples=sample_free_obstacle_biased(bounds,obstacles,num_samples,bias_ratio=bias_ratio,sigma_scale=sigma_scale)
@@ -659,7 +924,7 @@ def main():
     for a in algos:
         res = _run_single(a, graph, samples, start, goal, obstacles,
                           {"r_min": r_min_eff, "speed": speed_eff, "max_pitch_deg": max_pitch_deg, "max_roll_deg": max_roll_deg, "max_yaw_deg": max_yaw_deg},
-                          out_dir, bounds, start_yaw_deg, waypoint_axis_spacing=waypoint_axis_spacing)
+                          out_dir, bounds, start_yaw_deg, waypoint_axis_spacing=waypoint_axis_spacing, formation_cfg=formation_cfg)
         failed = bool(res.get("failed")) or (res.get("selected_nodes", 0) == 0) or (res.get("smooth") is None)
         rows.append(res)
         if failed:
@@ -674,72 +939,81 @@ def main():
             yaml_path = out_dir / f"{res['algo']}_waypoints.yaml"
             _write_yaml_waypoints(resampled, res["algo"], yaml_spacing_m, yaml_path)
             print(f"{_algo_display_name(res['algo'])} YAML cikti -> {yaml_path}")
+        formation = res.get("formation") or {}
+        if formation:
+            leader = formation.get("leader")
+            follower = formation.get("follower")
+            meta = formation.get("params", {})
+            warnings = formation.get("warnings", [])
+            if leader is not None:
+                np.save(out_dir / f"{res['algo']}_leader.npy", np.asarray(leader, dtype=float))
+                leader_geo = path_to_geo_points(leader, float(origin_lat), float(origin_lon), float(origin_alt))
+                leader_wpl = out_dir / f"{res['algo']}_leader_qgc.waypoints"
+                write_qgc_wpl(leader_geo, leader_wpl, start_yaw_deg=start_yaw_deg)
+                print(f"{_algo_display_name(res['algo'])} lider waypoint cikti -> {leader_wpl}")
+            if follower is not None:
+                np.save(out_dir / f"{res['algo']}_follower.npy", np.asarray(follower, dtype=float))
+                follower_geo = path_to_geo_points(follower, float(origin_lat), float(origin_lon), float(origin_alt))
+                follower_wpl = out_dir / f"{res['algo']}_follower_qgc.waypoints"
+                write_qgc_wpl(follower_geo, follower_wpl, start_yaw_deg=start_yaw_deg)
+                print(f"{_algo_display_name(res['algo'])} takipci waypoint cikti -> {follower_wpl}")
+            formation_path = out_dir / f"{res['algo']}_formation.json"
+            formation_path.write_text(
+                json.dumps(
+                    {
+                        "algorithm": res.get("algo"),
+                        "mode": formation.get("mode"),
+                        "params": meta,
+                        "warnings": warnings,
+                        "leader": np.asarray(leader, dtype=float).tolist() if leader is not None else None,
+                        "follower": np.asarray(follower, dtype=float).tolist() if follower is not None else None,
+                    },
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+            if warnings:
+                for w in warnings:
+                    print(f"[uyari][{res.get('algo')}] {w}")
 
     success_rows = [r for r in rows if not r.get("failed") and r.get("smooth") is not None]
     comparison_png = out_dir / "global_karsilastirma.png"
+    plot_info = {"kinematic": kin, "formation": formation_cfg or {}}
+
+    def _safe_plot(out_path: Path, view_mode: str, rows_for_plot):
+        try:
+            _plot_comparison(
+                bounds,
+                obstacles,
+                samples,
+                start,
+                goal,
+                rows_for_plot,
+                graph_nodes,
+                graph_edges,
+                out_path,
+                corridor_half_width,
+                view=view_mode,
+                info=plot_info,
+            )
+            print(f"PNG -> {out_path}")
+            return True
+        except Exception as exc:
+            print(f"[warn] Grafik olusturulamadi ({view_mode}): {exc}")
+            return False
+
     if success_rows:
-        _plot_comparison(
-            bounds,
-            obstacles,
-            samples,
-            start,
-            goal,
-            success_rows,
-            graph_nodes,
-            graph_edges,
-            comparison_png,
-            corridor_half_width,
-            view="perspective",
-        )
+        comparison_png = out_dir / "global_karsilastirma.png"
+        _safe_plot(comparison_png, "perspective", success_rows)
         comparison_top = comparison_png.with_name(f"{comparison_png.stem}_top{comparison_png.suffix}")
-        _plot_comparison(
-            bounds,
-            obstacles,
-            samples,
-            start,
-            goal,
-            success_rows,
-            graph_nodes,
-            graph_edges,
-            comparison_top,
-            corridor_half_width,
-            view="top",
-        )
-        print(f"Karsilastirma PNG -> {comparison_png}")
-        print(f"Karsilastirma Top PNG -> {comparison_top}")
+        _safe_plot(comparison_top, "top", success_rows)
 
         for res in success_rows:
             algo_tag = res.get("algo", "path")
             solo_png = out_dir / f"{algo_tag}_global.png"
-            _plot_comparison(
-                bounds,
-                obstacles,
-                samples,
-                start,
-                goal,
-                [res],
-            graph_nodes,
-            graph_edges,
-            solo_png,
-            corridor_half_width,
-            view="perspective",
-        )
+            _safe_plot(solo_png, "perspective", [res])
             solo_top = solo_png.with_name(f"{solo_png.stem}_top{solo_png.suffix}")
-            _plot_comparison(
-                bounds,
-                obstacles,
-                samples,
-                start,
-                goal,
-                [res],
-                graph_nodes,
-                graph_edges,
-                solo_top,
-                corridor_half_width,
-                view="top",
-            )
-            print(f"{_algo_display_name(algo_tag)} PNG -> {solo_png}")
-            print(f"{_algo_display_name(algo_tag)} Top PNG -> {solo_top}")
+            _safe_plot(solo_top, "top", [res])
 
     # Write summary log table
     def fmt(f):
