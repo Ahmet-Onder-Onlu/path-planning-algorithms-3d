@@ -1,10 +1,22 @@
 {
   "pipeline": {
     "cruise_speed": 40.0,
-    "waypoint_radius": 150.0
+    "waypoint_radius": 150.0,
+    "max_roll_deg": 35.0,
+    "corridor_half_width_m": 0.0
   },
-    "local_avoidance": {
+  "aircraft_model": {
+    "mass_kg": 650.0,
+    "rho": 1.225,
+    "wing_span_m": 12.0,
+    "wing_area_m2": 14.0,
+    "aspect_ratio_AR": 10.2857,
+    "CL_max": 1.6
+  },
+  "local_avoidance": {
     "algorithm": "ctgav2",
+    "rejoin_lookahead_m": 1000.0,
+    "recovery_l1_distance_m": 320.0,
     "hybrid": {
       "base_algorithm": "ctga",
       "ctga_keep_target_on_replan": true,
@@ -16,8 +28,6 @@
       "replan_interval_s": 0.7,
       "clear_margin_m": 260.0
     },
-      "rejoin_lookahead_m": 1000.0,
-      "recovery_l1_distance_m": 320.0,
     "ctga": {
       "dynamic_margin_m": 450.0,
       "static_margin_m": 260.0
@@ -95,6 +105,90 @@
       "w_turn": 0.9,
       "w_fuel": 1.2,
       "w_clear": 0.4
+    },
+    "algorithms": {
+      "ctga": {
+        "dynamic_margin_m": 450.0,
+        "static_margin_m": 260.0
+      },
+      "ctga_apf": {
+        "dynamic_margin_m": 450.0,
+        "static_margin_m": 260.0
+      },
+      "ctgav2": {
+        "replan_interval_s": 0.7,
+        "clear_margin_m": 260.0
+      },
+      "ssadwa": {
+        "max_speed_mps": 50.0,
+        "min_speed_mps": 18.0,
+        "max_yaw_rate_deg": 48.0,
+        "max_accel_mps2": 10.0,
+        "max_yaw_accel_deg_s2": 55.0,
+        "sampling_horizon_s": 3.2,
+        "sampling_dt_s": 0.2,
+        "velocity_resolution": 2.5,
+        "yaw_resolution_deg": 5.0,
+        "density_radius_m": 900.0,
+        "obstacle_density_threshold": 0.25,
+        "target_slowdown_dist_m": 420.0,
+        "window_density_scale": 0.6,
+        "window_target_scale": 0.7,
+        "ssa_population": 12,
+        "ssa_iterations": 12
+      },
+      "capf": {
+        "k_att": 1.0,
+        "k_rep": 22.0,
+        "rot_gain": 0.65,
+        "ellipse_scale": 1.2,
+        "min_speed_mps": 18.0
+      },
+      "apf_sa": {
+        "step_size_m": 120.0,
+        "max_iters": 600,
+        "influence_distance_m": 1200.0,
+        "sa_enabled": true
+      },
+      "swarm_apf": {
+        "formation": "ring",
+        "step_size_m": 90.0,
+        "max_steps": 240,
+        "goal_tolerance_m": 55.0
+      },
+      "qvo": {
+        "plane_angles_deg": [0.0, 45.0, -45.0, 90.0, -90.0],
+        "alpha_max_deg": 35.0,
+        "vz_gain": 0.25
+      },
+      "manka": {
+        "k_att": 1.0,
+        "k_rep": 16.0,
+        "d_safe_m": 900.0,
+        "distance_decay_m": 600.0,
+        "time_decay_s": 28.0,
+        "tcpa_soft_s": 20.0,
+        "cpa_soft_m": 500.0,
+        "tcpa_crit_s": 12.0,
+        "cpa_crit_m": 420.0,
+        "tcpa_hyst_s": 16.0,
+        "cpa_hyst_m": 500.0,
+        "horizon_s": 4.0,
+        "delta_max_deg": 45.0,
+        "delta_samples": 9,
+        "commit_time_s": 3.0,
+        "goal_threshold_m": 200.0,
+        "theta_max_deg": 18.0,
+        "h_min_m": 60.0,
+        "h_step_m": 60.0,
+        "alpha_climb": 6.0,
+        "alpha_desc": 25.0,
+        "w_obs": 1.6,
+        "w_goal": 0.6,
+        "w_turn": 0.9,
+        "w_fuel": 1.2,
+        "w_clear": 0.4
+      }
     }
   },
   "dynamic": {
@@ -119,5 +213,5 @@
       }
     }
   },
-  "notes": "Local escape and recovery planners were removed; this file now only carries simple speed/waypoint parameters."
+  "notes": "Local escape ve recovery tum algoritma bloklari ayrildi; eski anahtarlar ayni isimlerle korunuyor."
 }

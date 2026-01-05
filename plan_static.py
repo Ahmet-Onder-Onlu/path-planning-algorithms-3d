@@ -22,6 +22,7 @@ from path_planner.no_fly_zones.geometry import (
     polygon_z_range,
     obstacle_bounds,
 )
+from path_planner.graphs.prm import segment_in_obstacle
 
 
 def _resample_by_axis_spacing(path_xyz: np.ndarray, axis_spacing):
@@ -149,16 +150,18 @@ def _build_formation_paths(reference_path: np.ndarray, formation_cfg: dict, obst
     if ref.ndim != 2 or ref.shape[0] < 2:
         return {}
     cfg = dict(formation_cfg or {})
+    formation_change_enabled = bool(cfg.get("formation_change_enabled", True))
     forward, lateral = _path_frames(ref)
     if forward is None or lateral is None:
         return {}
 
-    def _offset_body(trail_m: float, lateral_m: float = 0.0, vertical_m: float = 0.0):
+    def _offset_body(trail_m: float, lateral_vals, vertical_m: float = 0.0):
         out = []
         for idx, pt in enumerate(ref):
             fwd = forward[idx]
             lat = lateral[idx]
-            delta = (-abs(trail_m)) * fwd + float(lateral_m) * lat
+            lat_val = float(lateral_vals[idx] if hasattr(lateral_vals, "__len__") else lateral_vals)
+            delta = (-abs(trail_m)) * fwd + lat_val * lat
             delta[2] += float(vertical_m)
             out.append(pt + delta)
         return np.asarray(out, dtype=float)
@@ -168,18 +171,105 @@ def _build_formation_paths(reference_path: np.ndarray, formation_cfg: dict, obst
     follower_lat = float(cfg.get("follower_lateral_m", 400.0))
     follower_vert = float(cfg.get("follower_vertical_m", 300.0))
     follower_mode = str(cfg.get("follower_mode", cfg.get("offset_mode", "body"))).lower()
+    leader_path = _offset_body(leader_back, np.zeros(len(ref)), float(cfg.get("leader_vertical_m", 0.0)))
 
-    leader_path = _offset_body(leader_back, 0.0, float(cfg.get("leader_vertical_m", 0.0)))
+    def _validate(path):
+        val = validate_path(path, obstacles)
+        if not val.get("ok"):
+            return True
+        return val.get("collides", False)
 
+    def _build_follower(lat_profile):
+        return _offset_body(follower_trail, lat_profile, follower_vert)
+
+    def _first_collision_idx(path):
+        arr = np.asarray(path, dtype=float)
+        for i in range(len(arr) - 1):
+            if segment_in_obstacle(arr[i], arr[i + 1], obstacles):
+                return i
+        return None
+
+    meta_mode = "body-heading"
     if follower_mode == "enu":
         base_off = np.asarray(cfg.get("follower_offset_enu", [400.0, 600.0, 300.0]), dtype=float).reshape(-1)
         if base_off.size < 3:
             base_off = np.pad(base_off, (0, 3 - base_off.size), mode="constant")
         follower_path = ref + np.array([base_off[0], base_off[1], base_off[2]])
         meta_mode = "enu-fixed"
+        lat_profile_used = np.zeros(len(ref))
     else:
-        follower_path = _offset_body(follower_trail, follower_lat, follower_vert)
-        meta_mode = "body-heading"
+        lat_base = np.ones(len(ref)) * follower_lat
+        follower_path = _build_follower(lat_base)
+        lat_profile_used = lat_base
+        if _validate(follower_path):
+            # try mirrored side
+            lat_profile_used = -lat_base
+            follower_path = _build_follower(lat_profile_used)
+        if _validate(follower_path) and formation_change_enabled:
+            # dynamic side swap when collision detected
+            lat_profile_used = np.ones(len(ref)) * follower_lat
+            follower_path = _build_follower(lat_profile_used)
+            idx = _first_collision_idx(follower_path)
+            swapped = False
+            if idx is not None:
+                cum_s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(ref[:, :3], axis=0), axis=1))])
+                lookahead_m = float(cfg.get("formation_switch_lookahead_m", 200.0))
+                blend_m = max(lookahead_m, float(cfg.get("formation_switch_blend_m", 220.0)))
+                start_idx = max(0, idx)
+                for j in range(idx, -1, -1):
+                    if cum_s[idx] - cum_s[j] >= lookahead_m:
+                        start_idx = j
+                        break
+                end_idx = min(len(ref) - 1, idx + 1)
+                while end_idx < len(ref) - 1 and cum_s[end_idx] - cum_s[start_idx] < blend_m:
+                    end_idx += 1
+                n_span = max(3, end_idx - start_idx + 1)
+                blend = 0.5 * (1 - np.cos(np.linspace(0, np.pi, n_span)))
+                lat_before = lat_profile_used[start_idx - 1] if start_idx > 0 else follower_lat
+                lat_after = -abs(follower_lat)
+                for k in range(n_span):
+                    mix = blend[k]
+                    lat_profile_used[start_idx + k] = lat_before * (1 - mix) + lat_after * mix
+                lat_profile_used[end_idx + 1 :] = lat_after
+                follower_path = _build_follower(lat_profile_used)
+                swapped = True
+            if _validate(follower_path) and swapped:
+                # second attempt: swap again later if still colliding
+                idx2 = _first_collision_idx(follower_path)
+                if idx2 is not None:
+                    lat_profile_used[idx2:] *= -1.0
+                    follower_path = _build_follower(lat_profile_used)
+            if _validate(follower_path):
+                # fallback to mirrored constant
+                lat_profile_used = np.ones(len(ref)) * (-abs(follower_lat))
+                follower_path = _build_follower(lat_profile_used)
+        elif _validate(follower_path) and not formation_change_enabled:
+            # No formation change allowed: try to widen lateral magnitude smoothly around collision
+            lat_profile_used = np.ones(len(ref)) * follower_lat
+            idx = _first_collision_idx(follower_path)
+            if idx is not None:
+                cum_s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(ref[:, :3], axis=0), axis=1))])
+                lookahead_m = float(cfg.get("formation_switch_lookahead_m", 200.0))
+                widen = float(cfg.get("inner_widen_m", abs(follower_lat)))
+                start_idx = max(0, idx)
+                for j in range(idx, -1, -1):
+                    if cum_s[idx] - cum_s[j] >= lookahead_m:
+                        start_idx = j
+                        break
+                end_idx = min(len(ref) - 1, idx + 1)
+                n_span = max(3, end_idx - start_idx + 1)
+                blend = 0.5 * (1 - np.cos(np.linspace(0, np.pi, n_span)))
+                base_lat = lat_profile_used[start_idx - 1] if start_idx > 0 else follower_lat
+                target_lat = base_lat + np.sign(base_lat) * widen
+                for k in range(n_span):
+                    mix = blend[k]
+                    lat_profile_used[start_idx + k] = base_lat * (1 - mix) + target_lat * mix
+                lat_profile_used[end_idx + 1 :] = target_lat
+                follower_path = _build_follower(lat_profile_used)
+            if _validate(follower_path):
+                # As a last resort, mirror side without swap back
+                lat_profile_used = -np.ones(len(ref)) * abs(follower_lat)
+                follower_path = _build_follower(lat_profile_used)
 
     warnings = []
     for name, path in (("leader", leader_path), ("follower", follower_path)):
@@ -200,8 +290,10 @@ def _build_formation_paths(reference_path: np.ndarray, formation_cfg: dict, obst
             "follower_lateral_m": follower_lat,
             "follower_vertical_m": follower_vert,
             "follower_mode": meta_mode,
+            "formation_change_enabled": formation_change_enabled,
         },
         "warnings": warnings,
+        "lateral_profile": lat_profile_used.tolist() if hasattr(lat_profile_used, "tolist") else float(lat_profile_used),
     }
 
 
