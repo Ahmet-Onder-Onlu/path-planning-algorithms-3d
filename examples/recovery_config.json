@@ -14,7 +14,7 @@
     "CL_max": 1.6
   },
   "local_avoidance": {
-    "algorithm": "ctgav2",
+    "algorithm": "all",
     "rejoin_lookahead_m": 1000.0,
     "recovery_l1_distance_m": 320.0,
     "hybrid": {

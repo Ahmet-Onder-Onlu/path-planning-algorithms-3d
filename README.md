@@ -1,61 +1,114 @@
-# Path Planning UAV – Global, Lokal ve Karşılaştırmalı Akış
-PRM tabanlı graf kurulumundan D\* Lite / Theta\* global rota, B-spline yumuşatma, güven koridoru (SFC) ve lider/takipçi üretimine, dinamik engelden kaçış ve çoklu lokal algoritma kıyasına kadar tüm akış tek depoda bulunur. Aşağıdaki rehber, depoya bakmadan uçtan uca çalıştırma ve konfigürasyon yönetimini açıklar.
+# Path Planning UAV – Uçtan Uca Teknik Rehber
+PRM tabanlı graf kurulumu, D\* Lite / Theta\* global planlama, B-spline yumuşatma, güven koridoru (SFC), lider/takipçi üretimi ve dinamik engelden lokal kaçış (tek veya çoklu algoritma kıyası) tek depoda toplanır. Aşağıdaki adımlar, yalnızca JSON’ları düzenleyip komutu çalıştırarak doğru çıktıları almanızı sağlar.
 
-## Hızlı Başlangıç Komutları
-- Global D\* Lite rota + SFC + formasyon: `python plan_static.py --params examples/static_params.json --algo dstar`
-- Global D\* Lite + Theta\* kıyası ve tüm çıktılar: `python plan_static.py --params examples/static_params.json --algo both`
-- Sadece Theta\*: `python plan_static.py --params examples/static_params.json --algo theta`
-- Lokal kaçış (varsayılan CTGAv2 + recovery, PNG+GIF+log): `python simulate_dynamic_escape.py --static-params examples/static_params.json --global-path global_output/dstarlite_path.json --config examples/recovery_config.json --png-out local_output/dynamic_escape.png --anim-out local_output/dynamic_escape.gif --extra-view top`
-- Lokal algoritma kıyası (CTGA, SSADWA, CAPF, QVO veya hepsi): `examples/recovery_config.json` içindeki `local_avoidance.algorithm` değerini `both` ya da `all`/`hepsi` yapın ve yukarıdaki komutu çalıştırın.
-- Sadece lider/takipçi WPL üretmek: `python plan_static.py --params examples/static_params.json --algo dstar` (çıktılar `global_output/dstarlite_leader_qgc.waypoints` ve `dstarlite_follower_qgc.waypoints`).
+## 0) Kurulum
+- Python 3.10+ önerilir. Bağımlılıklar: `pip install -r requirements.txt`
+- Komutları depo kökünde (`c:\Users\PC_6585\Desktop\path_planning_uav`) çalıştırın. Çıktı klasörleri yoksa otomatik açılır.
 
-## Çıktı Klasörleri ve Loglar
-- Global: `global_output/` altında `*_path.json/npy`, `*_qgc.waypoints`, `*_leader_qgc.waypoints`, `*_follower_qgc.waypoints`, `*_formation.json`, `*_global*.png`, `global_karsilastirma*.png`, `*_waypoints.yaml`.
-- Lokal: `local_output/` altında `dynamic_escape*.png`, `dynamic_escape.gif`, `dynamic_escape_path.json`, `dynamic_escape_qgc.waypoints`, `dynamic_escape_log.txt`, `local_karsilastirma.png` (çoklu algoritma seçildiyse).
-- Toplu log: `log.txt` her global koşuda graf ve rota özetini, her lokal kıyasta da “Lokal Algoritma Karsilastirmasi” bölümünü ekler; süre, yol uzunluğu, node sayısı ve tamamlanma bilgisi tutulur.
+## 1) Global Planlama (examples/static_params.json)
+Bu dosya hem senaryoyu hem de global algoritmayı seçer. Adımları takip edin:
 
-## Konfigürasyon Dosyaları
-- `examples/static_params.json` (global planlama + formasyon + SFC)
-- `mission.start/goal/start_yaw_deg/map_bounds`: ENU görev kutusu ve başlatma pozu.
-- `aircraft_model.{mass_kg,rho,wing_span_m,wing_area_m2,aspect_ratio_AR,CL_max}`: Aero/kinematik türetmede kullanılan varsayılanlar; değerler proje varsayılanlarıyla aynı alınmıştır.
-- `global_planner.algorithm`: `dstar`, `theta` veya `both`; `prm.{num_samples,k,sampling_mode,obstacle_bias_ratio,obstacle_sigma_scale}`; `kinematic_limits.{r_min,speed,max_pitch_deg,max_roll_deg,max_yaw_deg}`; `waypoint_axis_spacing` eksen bazlı yeniden örnekleme aralığı.
-- `formation.{leader_back_m,leader_vertical_m,follower_trail_m,follower_lateral_m,follower_vertical_m,follower_mode,formation_change_enabled,formation_corridor_margin_m,formation_corridor_margin_z,formation_switch_lookahead_m,formation_switch_blend_m,inner_widen_m}`: Gövde eksenli veya ENU ofsetli lider/takipçi üretimi.
-- `safety_corridor.{wing_span_m,kanat_acikligi_m,enable_sfc}`: SFC genişliği ve çizimi.
-- `hazards.fetch`: `enabled`, `sources` (KML/geojson/poly), `cache_file`, `floor_m/ceiling_m/default_height_m`, `timeout_s`; ayrıca `obstacles` listesi (silindir veya kutu).
-- `outputs`: klasör ve isimlendirme tercihlerini taşır; scriptler için bilgi amaçlıdır.
-- Uyum için eski düz anahtarlar (`global_algorithm`, `r_min`, `speed`, vb.) aynen tutulur; komutlar bu değerleri okumaya devam eder.
-- `examples/recovery_config.json` (lokal kaçış + dinamik engel)
-- `pipeline.{cruise_speed,waypoint_radius,max_roll_deg,corridor_half_width_m}`: L1 takip ve hız limitleri.
-- `aircraft_model`: Lokal akış için aynı aero sözlüğü; değerler varsayılan bırakılabilir.
-- `local_avoidance.algorithm`: `ctga`, `ctgav2`, `ssadwa`, `capf`, `apf_sa`, `swarm_apf`, `qvo`, `manka`, `hybrid`, `both`, `all/hepsi`.
-- Ortak parametreler: `rejoin_lookahead_m`, `recovery_l1_distance_m`.
-- Algoritma blokları: `ctga{dynamic_margin_m,static_margin_m}`, `ctgav2{replan_interval_s,clear_margin_m}`, `ssadwa{max_speed_mps,min_speed_mps,max_yaw_rate_deg,max_accel_mps2,max_yaw_accel_deg_s2,sampling_horizon_s,sampling_dt_s,velocity_resolution,yaw_resolution_deg,density_radius_m,obstacle_density_threshold,target_slowdown_dist_m,window_density_scale,window_target_scale,ssa_population,ssa_iterations}`, `capf{k_att,k_rep,rot_gain,ellipse_scale,min_speed_mps}`, `apf_sa{step_size_m,max_iters,influence_distance_m,sa_enabled}`, `swarm_apf{formation,step_size_m,max_steps,goal_tolerance_m}`, `qvo{plane_angles_deg,alpha_max_deg,vz_gain}`, `manka{k_att,k_rep,d_safe_m,distance_decay_m,time_decay_s,tcpa_soft_s,cpa_soft_m,tcpa_crit_s,cpa_crit_m,tcpa_hyst_s,cpa_hyst_m,horizon_s,delta_max_deg,delta_samples,commit_time_s,goal_threshold_m,theta_max_deg,h_min_m,h_step_m,alpha_climb,alpha_desc,w_obs,w_goal,w_turn,w_fuel,w_clear}`. Aynı değerler `algorithms` altında gruplanmıştır; eski anahtarlar korunur.
-- Hibrit blok: `hybrid.{base_algorithm,ctga_keep_target_on_replan,ctga_exit_when_safe,ctga_replan_interval_s,release_margin_m}`.
-- `dynamic.{enabled,detection_range_m,safety_radius_m,tcpa_horizon_s,obstacle{position_enu,radius_m,height_m,speed_mps,heading_deg,climb_rate_mps,motion{type,radius_m,angular_speed_dps|angular_speed_rad_s|period_s,center_enu,phase_deg,vertical_rate_mps}}}`.
-- `examples/hybrid_ctga_apf_config.json` (hibrit profil): `hybrid_profiles.ctga_apf_switch` ve `hybrid_ctga_apf` blokları `north_component_threshold_m`, `switch_hold_s`, `repulsive_gain`, `attractive_gain`, `speed_boost_mps`, `ctga_release_margin_m`, `lookahead_after_escape_m`.
+- **Görev ve çalışma kutusu (`mission`)**
+  - `start` / `goal`: ENU [x, y, z] metre.
+  - `start_yaw_deg`: Başlangıç yaw.
+  - `map_bounds`: Çalışma hacmi [[xmin,xmax],[ymin,ymax],[zmin,zmax]].
+  - `origin_lat/lon/alt`: QGC/Mission Planner WPL üretimi için zorunlu GPS referansı.
+- **Algoritma seçimi ve PRM**
+  - `global_planner.algorithm`: `dstar`, `theta` veya `both`. *Komutta `--algo` verilmezse burası kullanılır.*
+  - `prm.num_samples`: PRM örnek sayısı.
+  - `prm.k`: En yakın komşu sayısı.
+  - `prm.sampling_mode`: `gaussian` (bias’lı) veya `uniform`.
+  - `prm.obstacle_bias_ratio`, `prm.obstacle_sigma_scale`: Engel çevresine örnek yoğunluğu ve Gauss yayılımı.
+- **Kinematik ve yumuşatma**
+  - `kinematic_limits.{r_min,speed,max_pitch_deg,max_roll_deg,max_yaw_deg}`: Minimum dönüş yarıçapı ve limitler; etkin sınırlar `log.txt`’ye yazılır.
+  - `waypoint_axis_spacing`: ENU eksenlerinde yeniden örnekleme aralığı (m); WPL aralığını düzenler.
+- **Güven koridoru ve lider/takipçi**
+  - `safety_corridor.enable_sfc`: SFC çizimini aç/kapat.
+  - `safety_corridor.wing_span_m/kanat_acikligi_m`: Koridor yarı genişliği = kanat/2.
+  - `formation.*`: Lider/takipçi ofsetleri. Formasyon istemiyorsanız `formation_change_enabled=false` ve ofsetleri (trail/lateral/vertical) 0 yapın.
+- **Engeller ve hazard kaynakları**
+  - `obstacles`: Silindir veya kutu (örn. `[x,y,z0,r,h]`).
+  - `hazards.fetch`: KML/geojson/poly kaynakları, önbellek dosyası (`global_output/hazards_cache.json`) ve yükseklik sınırları.
+- **Uyumluluk anahtarları**
+  - `global_algorithm`, `r_min`, `speed`, `enable_sfc`, `start/goal` vb. eski düz anahtarlar korunur. Komutta `--algo` verilirse bu değerler override edilir.
 
-## Aerodinamik ve Kinematik Formüller
-- `stall_speed`: `V_stall = sqrt(2*W/(rho*S*CL_max))` (`weight_N`, `rho`, `wing_area_m2`, `CL_max`).
-- `stall_speed_banked`: `V_stall_turn = V_stall / sqrt(cos(phi))` (bank açısı `phi`).
-- `min_turn_radius_from_roll`: `R_min = V^2 / (g * tan(phi))` (hız ve roll limiti).
-- `max_turn_rate_from_roll`: `psi_dot = g * tan(phi) / V`.
-- `derive_kinematic_limits`: Bu sözlüğü ve `r_min/speed/max_roll_deg` değerlerini kullanarak `r_min_eff`, `r_min_roll`, `v_stall`, `v_stall_turn`, `speed_eff`, `turn_rate_max` üretir; sonuçlar `log.txt` içinde raporlanır.
+### Global komutları
+- JSON’daki algoritmayı kullanarak çalıştır:  
+  `python plan_static.py --params examples/static_params.json`
+- Komut satırından override (örn. sadece Theta\*):  
+  `python plan_static.py --params examples/static_params.json --algo theta`
+- JSON’da `global_planner.algorithm = both` ise tek koşuda D\* Lite ve Theta\* kıyas PNG’leri/logları üretilir.
 
-## Senaryo Tarifleri
-- Global yol + kıyas: `--algo both` ile tek seferde D\* Lite ve Theta\* rotaları, SFC çizgileri, formasyon WPL/JSON ve `global_karsilastirma*.png` üretilir.
-- Yumuşatmayı azaltmak veya yeniden örnekleme aralığını artırmak için `global_planner.waypoint_axis_spacing` değerlerini yükseltin; Mission Planner WPL’ler otomatik üretilir.
-- Lokal kaçış tek algoritma: `local_avoidance.algorithm` değerini ilgili isme çekip simülasyonu çalıştırın. PNG, JSON yol ve QGC WPL otomatik kaydedilir.
-- Çoklu algoritma kıyası: `algorithm = both` (CTGA, SSADWA, CAPF, QVO) veya `algorithm = all/hepsi` (hibrit dahil tüm modlar). `log.txt` ve `local_karsilastirma.png` kıyasları içerir.
-- Hibrit CTGA+APF akışı: `local_avoidance.algorithm = hybrid`, `hybrid.base_algorithm = ctga`; geçiş eşikleri `examples/hybrid_ctga_apf_config.json` ile veya aynı değerleri `local_avoidance.hybrid` altında bırakarak kullanılır.
-- Animasyonlu lokal kaçış: `--anim-out local_output/dynamic_escape.gif --anim-interval 120 --extra-view top` parametreleriyle perspektif ve üstten görünüş alınır.
+### Global çıktılar (global_output/)
+- `*_path.json` / `*_path.npy`: ENU waypoint dizisi (ham+smooth).
+- `*_waypoints.yaml`: Sabit aralıklı ENU WPL (Mission Planner için kolay okunur).
+- `*_qgc.waypoints`: GPS tabanlı görev dosyası (Mission Planner/QGC’ye yüklenir).
+- `*_leader_qgc.waypoints`, `*_follower_qgc.waypoints`: Formasyon WPL’leri (GPS).
+- `*_formation.json`: Formasyon parametreleri ve uyarılar.
+- `*_global.png`, `*_global_top.png`, `global_karsilastirma*.png`: Perspektif/üstten görseller, SFC ve engeller dahil.
+- `log.txt`: Graf istatistikleri, kinematik limitler, yol uzunlukları; kıyas varsa iki algoritmanın tablosu.
 
-## Dinamik Engel Yerleştirme ve Lokal Kaçış
-- Global rotanın geçtiği ENU noktaları `global_output/dstarlite_waypoints.yaml` dosyasında indeksli olarak bulunur; engel koymak istediğiniz noktaya en yakın `x,y,z` değerini seçin.
-- `examples/recovery_config.json -> dynamic.obstacle.position_enu` konumunu bu koordinata ayarlayın; `radius_m/height_m` ile engel boyutu, `motion` bloğu ile hareket (ör. `type: circular`, `center_enu`, `radius_m`, `angular_speed_dps`, `vertical_rate_mps`) tanımlanır.
-- Simülasyonu ilgili algoritma seçimiyle çalıştırın. Çıktılar: `dynamic_escape*.png/.gif`, `dynamic_escape_log.txt`, `dynamic_escape_path.json`, QGC WPL ve `log.txt` özetleri.
+## 2) Dinamik Engel ve Lokal Kaçış (examples/recovery_config.json)
+Global rotadaki bir noktaya engel koyup kaçış simülasyonu çalıştırmak için:
 
-## Çalıştırma İpuçları
-- Tüm komutlar depo kökünde (`c:\Users\PC_6585\Desktop\path_planning_uav`) çalıştırılmalıdır; çıktılar yoksa klasörler otomatik oluşturulur.
-- `hazards.fetch.enabled` açıkken KML/geojson kaynakları alınır ve `global_output/hazards_cache.json` içinde saklanır; çevrimdışı çalışmak için bu önbelleği kullanabilirsiniz.
-- Log takibi: Global koşu sonrasında `log.txt` graf istatistiklerini ve yol uzunluklarını, lokal kıyastan sonra aynı dosyadaki “Lokal Algoritma Karsilastirmasi” bölümünü kontrol edin; adım bazlı lokal loglar `local_output/dynamic_escape_log.txt` içinde tutulur.
-- Formasyon güvenliği için `formation_corridor_margin_m/z` değerlerini artırarak engellere geniş marj bırakabilir, `follower_mode` değerini `enu` yaparak sabit ofsetli iz oluşturabilirsiniz.
+- **Engel konumu ve hareketi**
+  - `dynamic.obstacle.position_enu`: ENU konum. Referans için `global_output/dstarlite_waypoints.yaml` içindeki noktalardan seçin.
+  - `radius_m`, `height_m`: Engel boyutu.
+  - `motion`: `type: circular` + `center_enu`, `radius_m`, `angular_speed_dps` (veya `angular_speed_rad_s/period_s`), `vertical_rate_mps`.
+- **Algoritma seçimi**
+  - `local_avoidance.algorithm`: `ctga`, `ctgav2` (varsayılan), `ssadwa`, `capf`, `apf_sa`, `swarm_apf`, `qvo`, `manka`, `hybrid`, `both` (CTGA+SSADWA+CAPF+QVO), `all/hepsi` (tüm modlar + hibrit).
+  - Her algoritma için parametre bloğu `local_avoidance.algorithms.*` altında açıklanmıştır; aynı değerler üst düzey anahtarlar olarak da korunur (uyumluluk).
+- **Genel ayarlar**
+  - `pipeline.cruise_speed`, `waypoint_radius`, `max_roll_deg`, `corridor_half_width_m`.
+  - `rejoin_lookahead_m`, `recovery_l1_distance_m`: Lokal kaçış sonrası dönüş davranışı.
+  - `dynamic.{enabled,detection_range_m,safety_radius_m,tcpa_horizon_s}`: Algılama ve tamponlar.
+- **Hibrit profili (opsiyonel)**
+  - `examples/hybrid_ctga_apf_config.json`: `hybrid_profiles.ctga_apf_switch` eşiği, çekme/itme kazançları, hız artışı, kaçış sonrası lookahead; `local_avoidance.hybrid` ile birlikte kullanılabilir.
+
+### Lokal komutları
+- JSON’daki algoritmayı kullanarak simülasyon:  
+  `python simulate_dynamic_escape.py --static-params examples/static_params.json --global-path global_output/dstarlite_path.json --config examples/recovery_config.json --png-out local_output/dynamic_escape.png --anim-out local_output/dynamic_escape.gif --extra-view top`
+- Sadece tek algoritma override (ör. CAPF):  
+  `python simulate_dynamic_escape.py --static-params examples/static_params.json --global-path global_output/dstarlite_path.json --config examples/recovery_config.json --png-out local_output/dynamic_escape_capf.png --anim-out "" --extra-view top`
+  > Not: Override vermek yerine `local_avoidance.algorithm` değerini dosyada değiştirmek önerilir; `--config` aynı kalır.
+
+### Lokal çıktılar (local_output/)
+- `dynamic_escape*.png`, `dynamic_escape*_top.png`: Perspektif ve üstten görünüşler (SFC takip çizgisi, dinamik engel yolu).
+- `dynamic_escape.gif`: Animasyon (istenirse).
+- `dynamic_escape_path.json`: ENU yürütülen yol, durumlar, metrikler.
+- `dynamic_escape_qgc.waypoints`: GPS tabanlı lokal görev dosyası.
+- `dynamic_escape_log.txt`: Adım adım durum kaydı.
+- `local_karsilastirma.png`: `both` veya `all/hepsi` seçildiğinde kıyas görseli.
+- `log.txt`: “Lokal Algoritma Karsilastirmasi” bölümü eklenir; süre, yol uzunluğu, node sayısı, başarı bilgisi.
+
+## 3) Lider/Takipçi ve Formasyon
+- `examples/static_params.json -> formation.*`: Gövde eksenli (varsayılan `follower_mode: body`) veya ENU ofsetli lider/takipçi üretimi.
+- Formasyonu devre dışı bırakmak için: `formation_change_enabled=false` ve tüm ofsetleri (trail/lateral/vertical) 0 yapın; böylece yalnızca ana yol üretilir.
+- Formasyon koridoru marjları: `formation_corridor_margin_m`, `formation_corridor_margin_z`.
+- Çıktılar: `*_leader_qgc.waypoints`, `*_follower_qgc.waypoints`, `*_formation.json`; tümü GPS tabanlıdır ve Mission Planner/QGC’ye yüklenebilir.
+
+## 4) Çıktıların Anlamı (ENU vs GPS)
+- ENU (metre): `*_path.json`, `*_path.npy`, `*_waypoints.yaml`, `dynamic_escape_path.json`.
+- GPS: Tüm `.waypoints` dosyaları (global, lider/takipçi, lokal).
+- Görseller: `*_global*.png`, `global_karsilastirma*.png`, `dynamic_escape*.png`, `local_karsilastirma.png`.
+- Loglar: `log.txt` (global + lokal özet), `dynamic_escape_log.txt` (adım logu).
+- Mission Planner/QGC: `Flight Plan -> Load WP` ile `.waypoints` dosyalarını yükleyin; ArduPilot SITL veya gerçek araçla bağlayarak simülasyon/görev çalıştırabilirsiniz.
+
+## 5) Hızlı Senaryo Özetleri
+- **Yalnızca D\* Lite**: `global_planner.algorithm = "dstar"` bırakın, `python plan_static.py --params examples/static_params.json`.
+- **D\* Lite vs Theta\* kıyası**: `global_planner.algorithm = "both"`; tek komutla iki rota ve kıyas PNG/log üretilir.
+- **PRM ayarı**: Engel yoğun senaryo için `obstacle_bias_ratio` ve `obstacle_sigma_scale` değerlerini artırın; daha kaba graf için `num_samples`/`k` azaltın.
+- **Lokal tek algoritma**: `local_avoidance.algorithm = "capf"` (veya istediğiniz) ve lokal komutu çalıştırın.
+- **Lokal tüm algoritmalar**: `local_avoidance.algorithm = "all"` veya `"hepsi"`; `local_karsilastirma.png` ve `log.txt` kıyasları kontrol edin.
+- **Hibrit CTGA+APF**: `local_avoidance.algorithm = "hybrid"`, `hybrid.base_algorithm = "ctga"`; eşikleri `examples/hybrid_ctga_apf_config.json` ile ayarlayın.
+- **Formasyon kapalı**: `formation_change_enabled=false`, ofsetler 0; SFC’yi kapatmak için `safety_corridor.enable_sfc=false`.
+
+## 6) Aerodinamik ve Kinematik (referans)
+- `stall_speed = sqrt(2*W/(rho*S*CL_max))`
+- `stall_speed_banked = stall_speed / sqrt(cos(phi))`
+- `min_turn_radius_from_roll = V^2 / (g * tan(phi))`
+- `max_turn_rate_from_roll = g * tan(phi) / V`
+- `derive_kinematic_limits` bu değerlerden `r_min_eff`, `r_min_roll`, `v_stall`, `v_stall_turn`, `speed_eff`, `turn_rate_max` üretir ve `log.txt`’ye yazar.
+
+## Lisans
+- Proje lisansı: `LICENSE` (Apache-2.0). Kısıtları ve izinleri göz önünde bulundurun.
