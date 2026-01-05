@@ -2,6 +2,7 @@
 PRM tabanlı graf kurulumu, D\* Lite / Theta\* global planlama, B-spline yumuşatma, güven koridoru (SFC), lider/takipçi üretimi ve dinamik engelden lokal kaçış (tek veya çoklu algoritma kıyası) tek depoda toplanır. Aşağıdaki adımlar, yalnızca JSON’ları düzenleyip komutu çalıştırarak doğru çıktıları almanızı sağlar.
 
 ## 0) Kurulum
+- python -m venv .uav -> .uav/Scripts/activate (ve oluşturulması işlemi)
 - Python 3.10+ önerilir. Bağımlılıklar: `pip install -r requirements.txt`
 - Komutları depo kökünde (`c:\Users\PC_6585\Desktop\path_planning_uav`) çalıştırın. Çıktı klasörleri yoksa otomatik açılır.
 
@@ -26,6 +27,8 @@ Bu dosya hem senaryoyu hem de global algoritmayı seçer. Adımları takip edin:
   - `safety_corridor.enable_sfc`: SFC çizimini aç/kapat.
   - `safety_corridor.wing_span_m/kanat_acikligi_m`: Koridor yarı genişliği = kanat/2.
   - `formation.*`: Lider/takipçi ofsetleri. Formasyon istemiyorsanız `formation_change_enabled=false` ve ofsetleri (trail/lateral/vertical) 0 yapın.
+- **Cikti/animasyon anahtarlari**
+  - `outputs.export_gif`, `outputs.formation_gif`: Formasyon GIF kaydini ac/kapat. `false` ise PNG/WPL/JSON ciktilar devam eder, GIF olusturma atlanir; Pillow yuklu degilse konsola bilgi basilir.
 - **Engeller ve hazard kaynakları**
   - `obstacles`: Silindir veya kutu (örn. `[x,y,z0,r,h]`).
   - `hazards.fetch`: KML/geojson/poly kaynakları, önbellek dosyası (`global_output/hazards_cache.json`) ve yükseklik sınırları.
@@ -45,6 +48,7 @@ Bu dosya hem senaryoyu hem de global algoritmayı seçer. Adımları takip edin:
 - `*_qgc.waypoints`: GPS tabanlı görev dosyası (Mission Planner/QGC’ye yüklenir).
 - `*_leader_qgc.waypoints`, `*_follower_qgc.waypoints`: Formasyon WPL’leri (GPS).
 - `*_formation.json`: Formasyon parametreleri ve uyarılar.
+- `*_formation.gif`: Lider/takipçi animasyonu (üstten görünüm), formasyon değişimleri dahil.
 - `*_global.png`, `*_global_top.png`, `global_karsilastirma*.png`: Perspektif/üstten görseller, SFC ve engeller dahil.
 - `log.txt`: Graf istatistikleri, kinematik limitler, yol uzunlukları; kıyas varsa iki algoritmanın tablosu.
 
@@ -82,7 +86,9 @@ Global rotadaki bir noktaya engel koyup kaçış simülasyonu çalıştırmak i�
 - `log.txt`: “Lokal Algoritma Karsilastirmasi” bölümü eklenir; süre, yol uzunluğu, node sayısı, başarı bilgisi.
 
 ## 3) Lider/Takipçi ve Formasyon
-- `examples/static_params.json -> formation.*`: Gövde eksenli (varsayılan `follower_mode: body`) veya ENU ofsetli lider/takipçi üretimi.
+- `examples/static_params.json -> formation.*`: Gövde eksenli (varsayılan `follower_mode: body`), ENU ofsetli (`follower_mode: enu`) veya engelde lider rotasına girip 100 m sonra geri dönen yeniden-formasyon modu (`follower_mode: reformation`, `formation_rejoin_clearance_m`).
+- Formasyon parametreleri: `leader_back_m`, `leader_vertical_m`, `follower_trail_m`, `follower_lateral_m`, `follower_vertical_m`, `follower_mode` (`body`, `enu`, `reformation`), `formation_switch_lookahead_m`, `formation_switch_blend_m`, `formation_rejoin_clearance_m`, `formation_corridor_margin_m`, `formation_corridor_margin_z`, `inner_widen_m`.
+- Animasyon kontrolu: `outputs.export_gif` / `outputs.formation_gif` true/false. Kapaliysa sadece statik PNG/WPL/JSON yazilir; Pillow eksikse GIF adimi atlanir ve konsola bilgi gelir.
 - Formasyonu devre dışı bırakmak için: `formation_change_enabled=false` ve tüm ofsetleri (trail/lateral/vertical) 0 yapın; böylece yalnızca ana yol üretilir.
 - Formasyon koridoru marjları: `formation_corridor_margin_m`, `formation_corridor_margin_z`.
 - Çıktılar: `*_leader_qgc.waypoints`, `*_follower_qgc.waypoints`, `*_formation.json`; tümü GPS tabanlıdır ve Mission Planner/QGC’ye yüklenebilir.

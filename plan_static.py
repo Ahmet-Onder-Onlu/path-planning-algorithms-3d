@@ -9,6 +9,10 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
+try:
+    from PIL import Image
+except Exception:
+    Image = None
 from path_planner.graphs.prm import build_prm, sample_free, sample_free_obstacle_biased
 from path_planner.global_paths.dstar_lite import dstar_lite_search
 from path_planner.global_paths.theta_star import theta_star_search
@@ -171,6 +175,7 @@ def _build_formation_paths(reference_path: np.ndarray, formation_cfg: dict, obst
     follower_lat = float(cfg.get("follower_lateral_m", 400.0))
     follower_vert = float(cfg.get("follower_vertical_m", 300.0))
     follower_mode = str(cfg.get("follower_mode", cfg.get("offset_mode", "body"))).lower()
+    rejoin_clearance_m = float(cfg.get("formation_rejoin_clearance_m", 100.0))
     leader_path = _offset_body(leader_back, np.zeros(len(ref)), float(cfg.get("leader_vertical_m", 0.0)))
 
     def _validate(path):
@@ -197,6 +202,57 @@ def _build_formation_paths(reference_path: np.ndarray, formation_cfg: dict, obst
         follower_path = ref + np.array([base_off[0], base_off[1], base_off[2]])
         meta_mode = "enu-fixed"
         lat_profile_used = np.zeros(len(ref))
+    elif follower_mode == "reformation":
+        meta_mode = "reformation"
+        lat_base = np.ones(len(ref)) * follower_lat
+        follower_path = _build_follower(lat_base)
+        lat_profile_used = lat_base.copy()
+
+        def _blend_segment(profile, start_idx: int, end_idx: int, start_val: float, end_val: float):
+            end_idx = max(start_idx, end_idx)
+            span = end_idx - start_idx + 1
+            blend = 0.5 * (1 - np.cos(np.linspace(0, np.pi, span)))
+            for k in range(span):
+                mix = blend[k]
+                profile[start_idx + k] = start_val * (1 - mix) + end_val * mix
+
+        def _idx_before_by(cum_s: np.ndarray, idx: int, dist: float) -> int:
+            target = max(cum_s[idx] - dist, 0.0)
+            return max(0, int(np.searchsorted(cum_s, target, side="left")))
+
+        def _idx_after_by(cum_s: np.ndarray, idx: int, dist: float) -> int:
+            target = cum_s[idx] + dist
+            return min(len(cum_s) - 1, int(np.searchsorted(cum_s, target, side="left")))
+
+        if _validate(follower_path):
+            idx = _first_collision_idx(follower_path)
+            if idx is not None:
+                cum_s = _cum_lengths(ref)
+                lookahead_m = float(cfg.get("formation_switch_lookahead_m", 200.0))
+                blend_m = max(lookahead_m, float(cfg.get("formation_switch_blend_m", 220.0)))
+
+                start_idx = _idx_before_by(cum_s, idx, lookahead_m)
+                blend_in_end = _idx_after_by(cum_s, start_idx, blend_m)
+                last_col = idx
+                for j in range(idx, len(ref) - 1):
+                    if segment_in_obstacle(follower_path[j], follower_path[j + 1], obstacles):
+                        last_col = j
+                rejoin_start = max(blend_in_end, _idx_after_by(cum_s, last_col, rejoin_clearance_m))
+                blend_out_end = _idx_after_by(cum_s, rejoin_start, blend_m)
+
+                base_lat_before = lat_profile_used[start_idx - 1] if start_idx > 0 else follower_lat
+                _blend_segment(lat_profile_used, start_idx, blend_in_end, base_lat_before, 0.0)
+                if blend_in_end + 1 < len(lat_profile_used):
+                    lat_profile_used[blend_in_end + 1 : rejoin_start] = 0.0
+                _blend_segment(lat_profile_used, rejoin_start, blend_out_end, 0.0, follower_lat)
+                if blend_out_end + 1 < len(lat_profile_used):
+                    lat_profile_used[blend_out_end + 1 :] = follower_lat
+                follower_path = _build_follower(lat_profile_used)
+
+        if _validate(follower_path):
+            # Fallback to mirrored reformation if still colliding
+            lat_profile_used *= -1.0
+            follower_path = _build_follower(lat_profile_used)
     else:
         lat_base = np.ones(len(ref)) * follower_lat
         follower_path = _build_follower(lat_base)
@@ -212,27 +268,32 @@ def _build_formation_paths(reference_path: np.ndarray, formation_cfg: dict, obst
             idx = _first_collision_idx(follower_path)
             swapped = False
             if idx is not None:
-                cum_s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(ref[:, :3], axis=0), axis=1))])
-                lookahead_m = float(cfg.get("formation_switch_lookahead_m", 200.0))
-                blend_m = max(lookahead_m, float(cfg.get("formation_switch_blend_m", 220.0)))
-                start_idx = max(0, idx)
-                for j in range(idx, -1, -1):
-                    if cum_s[idx] - cum_s[j] >= lookahead_m:
-                        start_idx = j
-                        break
-                end_idx = min(len(ref) - 1, idx + 1)
-                while end_idx < len(ref) - 1 and cum_s[end_idx] - cum_s[start_idx] < blend_m:
-                    end_idx += 1
-                n_span = max(3, end_idx - start_idx + 1)
-                blend = 0.5 * (1 - np.cos(np.linspace(0, np.pi, n_span)))
-                lat_before = lat_profile_used[start_idx - 1] if start_idx > 0 else follower_lat
-                lat_after = -abs(follower_lat)
-                for k in range(n_span):
-                    mix = blend[k]
-                    lat_profile_used[start_idx + k] = lat_before * (1 - mix) + lat_after * mix
-                lat_profile_used[end_idx + 1 :] = lat_after
-                follower_path = _build_follower(lat_profile_used)
-                swapped = True
+                if idx <= 1:
+                    # Early collision: flip side fully to avoid start wiggle
+                    lat_profile_used = np.ones(len(ref)) * (-abs(follower_lat))
+                    follower_path = _build_follower(lat_profile_used)
+                else:
+                    cum_s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(ref[:, :3], axis=0), axis=1))])
+                    lookahead_m = float(cfg.get("formation_switch_lookahead_m", 200.0))
+                    blend_m = max(lookahead_m, float(cfg.get("formation_switch_blend_m", 220.0)))
+                    start_idx = max(0, idx)
+                    for j in range(idx, -1, -1):
+                        if cum_s[idx] - cum_s[j] >= lookahead_m:
+                            start_idx = j
+                            break
+                    end_idx = min(len(ref) - 1, idx + 1)
+                    while end_idx < len(ref) - 1 and cum_s[end_idx] - cum_s[start_idx] < blend_m:
+                        end_idx += 1
+                    n_span = max(3, end_idx - start_idx + 1)
+                    blend = 0.5 * (1 - np.cos(np.linspace(0, np.pi, n_span)))
+                    lat_before = lat_profile_used[start_idx - 1] if start_idx > 0 else follower_lat
+                    lat_after = -abs(follower_lat)
+                    for k in range(n_span):
+                        mix = blend[k]
+                        lat_profile_used[start_idx + k] = lat_before * (1 - mix) + lat_after * mix
+                    lat_profile_used[end_idx + 1 :] = lat_after
+                    follower_path = _build_follower(lat_profile_used)
+                    swapped = True
             if _validate(follower_path) and swapped:
                 # second attempt: swap again later if still colliding
                 idx2 = _first_collision_idx(follower_path)
@@ -291,6 +352,7 @@ def _build_formation_paths(reference_path: np.ndarray, formation_cfg: dict, obst
             "follower_vertical_m": follower_vert,
             "follower_mode": meta_mode,
             "formation_change_enabled": formation_change_enabled,
+            "formation_rejoin_clearance_m": rejoin_clearance_m,
         },
         "warnings": warnings,
         "lateral_profile": lat_profile_used.tolist() if hasattr(lat_profile_used, "tolist") else float(lat_profile_used),
@@ -362,6 +424,16 @@ def _draw_obstacles_topdown(ax, obstacles):
             ax.add_patch(circ)
 
 
+def _obstacle_bounds_safe(obs):
+    try:
+        b = obstacle_bounds(obs)
+        if hasattr(b, "__len__") and len(b) == 6:
+            return tuple(b)
+    except Exception:
+        return None
+    return None
+
+
 def _inflate_obstacles_for_formation(obstacles, formation_cfg):
     if not formation_cfg:
         return obstacles
@@ -410,8 +482,117 @@ def _inflate_obstacles_for_formation(obstacles, formation_cfg):
 
 
 def _save_formation_gif(base_path: np.ndarray, formation: dict, obstacles, speed_mps: float, out_path: Path, cfg: dict):
-    # GIF üretimi isteğe bağlıydı; global çıktılarda devre dışı.
-    return
+    if Image is None:
+        print("[gif] Skipped formation GIF (Pillow not installed)")
+        return
+
+    def _as_path(arr):
+        if arr is None:
+            return None
+        flat = np.asarray(arr, dtype=float).ravel()
+        if flat.size == 0:
+            return None
+        if flat.size % 3 == 0:
+            p = flat.reshape(-1, 3)
+        elif flat.size % 2 == 0:
+            p = flat.reshape(-1, 2)
+            p = np.column_stack([p, np.zeros(len(p))])
+        else:
+            return None
+        return p
+
+    base = _as_path(base_path)
+    leader = _as_path(formation.get("leader"))
+    follower = _as_path(formation.get("follower"))
+    if base is None or leader is None or follower is None:
+        return
+    try:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        fig, ax = plt.subplots(figsize=(7, 7))
+
+        all_pts = [base, leader, follower]
+        xs = np.concatenate([p[:, 0] for p in all_pts if p is not None and p.size])
+        ys = np.concatenate([p[:, 1] for p in all_pts if p is not None and p.size])
+        if xs.size == 0 or ys.size == 0:
+            return
+        for obs in obstacles or []:
+            bb = _obstacle_bounds_safe(obs)
+            if bb:
+                xmin, ymin, _, xmax, ymax, _ = bb
+                xs = np.concatenate([xs, [xmin, xmax]])
+                ys = np.concatenate([ys, [ymin, ymax]])
+        margin = float(cfg.get("gif_margin_m", 200.0))
+        ax.set_xlim(xs.min() - margin, xs.max() + margin)
+        ax.set_ylim(ys.min() - margin, ys.max() + margin)
+        ax.set_aspect("equal", adjustable="box")
+        ax.set_title("Formation (top-down)")
+        ax.set_xlabel("East (m)")
+        ax.set_ylabel("North (m)")
+
+        _draw_obstacles_topdown(ax, obstacles)
+        ax.plot(base[:, 0], base[:, 1], color="#9e9e9e", linestyle="--", linewidth=1.0, label="Reference")
+        ax.plot(leader[:, 0], leader[:, 1], color="#1565c0", linewidth=1.5, label="Leader path")
+        ax.plot(follower[:, 0], follower[:, 1], color="#ef6c00", linewidth=1.5, label="Follower path")
+        ax.legend(loc="upper right")
+
+        leader_pt = ax.scatter([], [], color="#1565c0", s=30, zorder=5)
+        follower_pt = ax.scatter([], [], color="#ef6c00", s=30, zorder=5)
+        time_txt = ax.text(0.02, 0.96, "", transform=ax.transAxes, fontsize=8, color="#37474f")
+
+        leader_cum = _cum_lengths(leader)
+        follower_cum = _cum_lengths(follower)
+        ref_cum = _cum_lengths(base)
+        speedup = float(cfg.get("gif_speedup", cfg.get("gif_time_scale", 10.0)))
+        travel_speed = max(float(speed_mps or 0.0) * speedup, 1e-3)
+        total_s = max(leader_cum[-1], follower_cum[-1], ref_cum[-1])
+        total_t = total_s / travel_speed
+        dt = max(float(cfg.get("gif_dt_s", 0.4)) / max(speedup, 1e-3), 0.02)
+        times = np.arange(0.0, total_t + dt, dt)
+
+        def _pos(path, cum, t):
+            return _interp_path_by_s(path, t * travel_speed, cum)
+
+        def init():
+            empty = np.empty((0, 2))
+            leader_pt.set_offsets(empty)
+            follower_pt.set_offsets(empty)
+            time_txt.set_text("")
+            return leader_pt, follower_pt, time_txt
+
+        def update(frame_t):
+            lp = _pos(leader, leader_cum, frame_t)
+            fp = _pos(follower, follower_cum, frame_t)
+            leader_pt.set_offsets([[lp[0], lp[1]]])
+            follower_pt.set_offsets([[fp[0], fp[1]]])
+            time_txt.set_text(f"t = {frame_t:5.1f} s")
+            return leader_pt, follower_pt, time_txt
+
+        init()
+        frames = []
+        for t in times:
+            update(t)
+            fig.canvas.draw()
+            buf = np.array(fig.canvas.buffer_rgba())
+            frames.append(Image.fromarray(buf, mode="RGBA"))
+
+        if not frames:
+            print("[gif] Skipped formation GIF (no frames to render)")
+            plt.close(fig)
+            return
+
+        duration_ms = max(20, int(dt * 1000))
+        frames[0].save(
+            out_path,
+            save_all=True,
+            append_images=frames[1:],
+            duration=duration_ms,
+            loop=0,
+            disposal=2,
+        )
+        plt.close(fig)
+        print(f"[gif] Formation animation saved -> {out_path}")
+    except Exception as exc:
+        print(f"[gif] Skipped formation GIF ({exc})")
 
 
 def _algo_display_name(name: str) -> str:
@@ -423,12 +604,13 @@ def _algo_display_name(name: str) -> str:
 
 def _load_obstacles_with_hazards(cfg):
     obstacles = list(cfg.get("obstacles") or [])
-    hazard_cfg = cfg.get("hazard_fetch") or {}
+    hazard_cfg = cfg.get("hazard_fetch") or (cfg.get("hazards") or {}).get("fetch") or {}
     hazards = []
     if bool(hazard_cfg.get("enabled")):
-        origin_lat = cfg.get("origin_lat", cfg.get("ardupilot_origin_lat"))
-        origin_lon = cfg.get("origin_lon", cfg.get("ardupilot_origin_lon"))
-        origin_alt = cfg.get("origin_alt", cfg.get("ardupilot_origin_alt"))
+        mission = cfg.get("mission") or {}
+        origin_lat = cfg.get("origin_lat", cfg.get("ardupilot_origin_lat", mission.get("origin_lat")))
+        origin_lon = cfg.get("origin_lon", cfg.get("ardupilot_origin_lon", mission.get("origin_lon")))
+        origin_alt = cfg.get("origin_alt", cfg.get("ardupilot_origin_alt", mission.get("origin_alt")))
         if origin_lat is None or origin_lon is None or origin_alt is None:
             raise ValueError("origin_lat/lon/alt required to fetch Mission Planner hazards")
         cfg_sources = hazard_cfg.get("sources")
@@ -960,29 +1142,45 @@ def main():
     ap=argparse.ArgumentParser(description="Static PRM + (D*Lite|Theta*) -> B-spline -> WPL+PNG")
     ap.add_argument("--params",type=str,required=True); ap.add_argument("--algo",type=str,default=None)
     args=ap.parse_args(); cfg=json.loads(Path(args.params).read_text(encoding="utf-8"))
-    algo=(args.algo or cfg.get("global_algorithm") or "dstar").strip().lower()
-    num_samples=int(cfg.get("num_samples",1500)); k=int(cfg.get("k",30))
-    r_min=float(cfg.get("r_min",55.0)); speed=float(cfg.get("speed",50.0))
-    wing_span_cfg = cfg.get("wing_span_m")
+    mission = cfg.get("mission") or {}
+    outputs_cfg = cfg.get("outputs") or {}
+    global_planner = cfg.get("global_planner") or {}
+    prm_cfg = global_planner.get("prm") or {}
+    kin_cfg = global_planner.get("kinematic_limits") or {}
+    safety_corridor = cfg.get("safety_corridor") or {}
+
+    algo=(args.algo or global_planner.get("algorithm") or cfg.get("global_algorithm") or "dstar").strip().lower()
+    num_samples=int(prm_cfg.get("num_samples", cfg.get("num_samples",1500))); k=int(prm_cfg.get("k", cfg.get("k",30)))
+    r_min=float(kin_cfg.get("r_min", cfg.get("r_min",55.0))); speed=float(kin_cfg.get("speed", cfg.get("speed",50.0)))
+    wing_span_cfg = safety_corridor.get("wing_span_m", safety_corridor.get("kanat_acikligi_m"))
     if wing_span_cfg is None:
-        wing_span_cfg = cfg.get("kanat_acikligi_m")
+        wing_span_cfg = cfg.get("wing_span_m", cfg.get("kanat_acikligi_m"))
     try:
         wing_span_m=float(wing_span_cfg if wing_span_cfg is not None else 12.0)
     except Exception:
         wing_span_m=12.0
-    enable_sfc = bool(cfg.get("enable_sfc", True))
+    enable_sfc = bool(safety_corridor.get("enable_sfc", cfg.get("enable_sfc", True)))
     corridor_half_width = 0.5 * wing_span_m if enable_sfc else 0.0
-    max_pitch_deg=float(cfg.get("max_pitch_deg",12.0)); max_roll_deg=float(cfg.get("max_roll_deg",30.0)); max_yaw_deg=float(cfg.get("max_yaw_deg",30.0))
-    start=_as_np3(cfg.get("start")); goal=_as_np3(cfg.get("goal")); start_yaw_deg=cfg.get("start_yaw_deg",None)
-    obstacles_raw=_load_obstacles_with_hazards(cfg)
+    max_pitch_deg=float(kin_cfg.get("max_pitch_deg", cfg.get("max_pitch_deg",12.0)))
+    max_roll_deg=float(kin_cfg.get("max_roll_deg", cfg.get("max_roll_deg",30.0)))
+    max_yaw_deg=float(kin_cfg.get("max_yaw_deg", cfg.get("max_yaw_deg",30.0)))
+    start=_as_np3(mission.get("start", cfg.get("start"))); goal=_as_np3(mission.get("goal", cfg.get("goal"))); start_yaw_deg=mission.get("start_yaw_deg", cfg.get("start_yaw_deg",None))
+    cfg_with_alias = dict(cfg)
+    cfg_with_alias.setdefault("hazard_fetch", (cfg.get("hazards") or {}).get("fetch"))
+    cfg_with_alias.setdefault("mission", mission)
+    cfg_with_alias.setdefault("origin_lat", mission.get("origin_lat", cfg.get("origin_lat", cfg.get("ardupilot_origin_lat"))))
+    cfg_with_alias.setdefault("origin_lon", mission.get("origin_lon", cfg.get("origin_lon", cfg.get("ardupilot_origin_lon"))))
+    cfg_with_alias.setdefault("origin_alt", mission.get("origin_alt", cfg.get("origin_alt", cfg.get("ardupilot_origin_alt"))))
+    obstacles_raw=_load_obstacles_with_hazards(cfg_with_alias)
     formation_cfg = cfg.get("formation")
     obstacles=_inflate_obstacles_for_formation(obstacles_raw, formation_cfg)
-    sampling_mode=(cfg.get("sampling_mode") or "gaussian").strip().lower()
-    bias_ratio=float(cfg.get("obstacle_bias_ratio",0.5)); sigma_scale=float(cfg.get("obstacle_sigma_scale",1.0))
+    sampling_mode=(prm_cfg.get("sampling_mode", cfg.get("sampling_mode", "gaussian")) or "gaussian").strip().lower()
+    bias_ratio=float(prm_cfg.get("obstacle_bias_ratio", cfg.get("obstacle_bias_ratio",0.5))); sigma_scale=float(prm_cfg.get("obstacle_sigma_scale", cfg.get("obstacle_sigma_scale",1.0)))
     seed=cfg.get("seed",None); 
     if seed is not None: np.random.seed(int(seed))
-    bounds=_bounds_from_config(cfg, start, goal, obstacles)
+    bounds=_bounds_from_config({"map_bounds": mission.get("map_bounds", cfg.get("map_bounds")), "map_margin": cfg.get("map_margin", 500.0)}, start, goal, obstacles)
     formation_cfg = cfg.get("formation")
+    export_gif = bool(outputs_cfg.get("formation_gif", outputs_cfg.get("export_gif", cfg.get("export_gif", True))))
     t_graph0 = time.perf_counter()
     if sampling_mode in ("gaussian","biased","obstacle"):
         samples=sample_free_obstacle_biased(bounds,obstacles,num_samples,bias_ratio=bias_ratio,sigma_scale=sigma_scale)
@@ -999,9 +1197,9 @@ def main():
     graph_time = t_graph2 - t_graph0
 
     out_dir = Path("global_output"); out_dir.mkdir(parents=True, exist_ok=True)
-    origin_lat = cfg.get("origin_lat", cfg.get("ardupilot_origin_lat"))
-    origin_lon = cfg.get("origin_lon", cfg.get("ardupilot_origin_lon"))
-    origin_alt = cfg.get("origin_alt", cfg.get("ardupilot_origin_alt"))
+    origin_lat = mission.get("origin_lat", cfg.get("origin_lat", cfg.get("ardupilot_origin_lat")))
+    origin_lon = mission.get("origin_lon", cfg.get("origin_lon", cfg.get("ardupilot_origin_lon")))
+    origin_alt = mission.get("origin_alt", cfg.get("origin_alt", cfg.get("ardupilot_origin_alt")))
     if origin_lat is None or origin_lon is None or origin_alt is None:
         raise ValueError("origin_lat/lon/alt must be provided for Mission Planner export")
     # Run one or both algorithms
@@ -1011,7 +1209,7 @@ def main():
     speed_eff = float(kin["speed_eff"])
     algos = [algo] if algo != "both" else ["dstar", "theta"]
     yaml_spacing_m = float(cfg.get("yaml_spacing_m", 200.0))
-    waypoint_axis_spacing = cfg.get("waypoint_axis_spacing")
+    waypoint_axis_spacing = global_planner.get("waypoint_axis_spacing", cfg.get("waypoint_axis_spacing"))
     rows = []
     for a in algos:
         res = _run_single(a, graph, samples, start, goal, obstacles,
@@ -1067,6 +1265,11 @@ def main():
             if warnings:
                 for w in warnings:
                     print(f"[uyari][{res.get('algo')}] {w}")
+            if export_gif:
+                gif_path = out_dir / f"{res['algo']}_formation.gif"
+                ref_path = res["smooth"] if res.get("smooth") is not None else res.get("raw_path")
+                if ref_path is not None:
+                    _save_formation_gif(ref_path, formation, obstacles, speed_eff, gif_path, cfg)
 
     success_rows = [r for r in rows if not r.get("failed") and r.get("smooth") is not None]
     comparison_png = out_dir / "global_karsilastirma.png"

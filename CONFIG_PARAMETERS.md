@@ -26,10 +26,11 @@ Bu belge üç örnek JSON dosyasındaki tüm parametrelerin ne işe yaradığın
 
 - **formation.leader_back_m / leader_vertical_m**: Lider ofseti (geri ve dikey) gövde eksenine göre.
 - **formation.follower_trail_m / follower_lateral_m / follower_vertical_m**: Takipçi ofsetleri (geri, yan, dikey).
-- **formation.follower_mode**: `body` (rota yönüne göre kaydırma) veya `enu` (sabit ENU ofset).
+- **formation.follower_mode**: `body` (rota yönüne göre kaydırma), `enu` (sabit ENU ofset) veya `reformation` (engel çakışmasında lider rotasına girip belirli mesafe sonra geri dönme).
 - **formation.formation_change_enabled**: Formasyon korunup korunmayacağı (true/false).
 - **formation.formation_corridor_margin_m / formation_corridor_margin_z**: Formasyon güvenlik marjları (yatay/dikey).
 - **formation.formation_switch_lookahead_m / formation_switch_blend_m**: Formasyon geçişi için ileri bakış ve harmanlama mesafeleri.
+- **formation.formation_rejoin_clearance_m**: Lider hattına girdikten sonra formasyona dönmeden önce kat edilecek minimum mesafe (m).
 - **formation.inner_widen_m**: İç genişleme değeri (formasyon koridoru için ek marj).
 
 - **safety_corridor.enable_sfc**: Güven koridoru (SFC) çizim/hesaplama açık/kapalı.
