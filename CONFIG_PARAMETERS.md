@@ -47,6 +47,7 @@ Bu belge üç örnek JSON dosyasındaki tüm parametrelerin ne işe yaradığın
 - **outputs.folder**: Global çıktı klasörü.
 - **outputs.file_prefix**: Çıktı dosya ön eki.
 - **outputs.export_qgc / export_png / export_json**: İlgili çıktıların üretilip üretilmeyeceği (bilgilendirici bayraklar).
+- **outputs.export_gif / formation_gif**: Formasyon GIF kaydını aç/kapat (true/false). Kapalıysa PNG/WPL/JSON yazımı sürer; Pillow kurulu değilse GIF adımı otomatik atlanır ve konsola bilgi yazılır.
 
 - **compatibility_flat_keys**: Uyum açıklaması (işlevsel değil).
 - **global_algorithm, num_samples, k, r_min, speed, max_pitch_deg, max_roll_deg, max_yaw_deg, wing_span_m, kanat_acikligi_m, enable_sfc, start, goal, start_yaw_deg, sampling_mode, obstacle_bias_ratio, obstacle_sigma_scale, origin_lat, origin_lon, origin_alt, hazard_fetch, map_bounds, waypoint_axis_spacing**: Eski/düz anahtar kopyaları; mevcut scriptler bunları da okuyabilir. (Değerleri, yukarıdaki bloklarla aynıdır.)

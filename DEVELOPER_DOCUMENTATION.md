@@ -13,6 +13,8 @@ Bu belge, depo kökünde yer alan kodların ne yaptığını ve başlıca sını
   - `derive_kinematic_limits` (utils) ile kinematik türetme ve log satırları.
   - `main()`: `--params` ve opsiyonel `--algo` okur; konfigdeki veya CLI’daki algoritmaya göre tek/çift koşu yapar; tüm çıktıları üretir.
 - Önemli değişkenler: `num_samples`, `k`, `r_min`, `speed`, `max_*_deg`, `sampling_mode`, `obstacle_bias_ratio`, `obstacle_sigma_scale`, `waypoint_axis_spacing`, `enable_sfc`, `formation` bloğu, `origin_lat/lon/alt`.
+- Formasyon modları: `follower_mode` = `body` (rota tangentine göre kaydırma), `enu` (sabit ENU ofseti) veya `reformation` (engel çevresinde lider rotasına girip `formation_rejoin_clearance_m` kadar sonra eski lateral ofsete döner). `formation_change_enabled`, `formation_switch_lookahead_m`, `formation_switch_blend_m`, `formation_corridor_margin_*`, `inner_widen_m` parametreleri davranışı etkiler.
+- GIF çıktıları: `outputs.export_gif` / `outputs.formation_gif` bayrakları ile kontrol edilir. `_save_formation_gif` Pillow ile Agg frame yakalayıp kaydeder; Pillow eksik/hatalıysa adım atlanır ve konsola bilgi düşer, diğer PNG/WPL/JSON çıktıları etkilenmez.
 
 ### simulate_dynamic_escape.py
 - Dinamik engel karşısında lokal kaçış ve recovery simülasyonu yapar; tek veya çoklu algoritma modunda PNG/JSON/WPL/GIF/log üretir, `log.txt` kıyas bölümünü günceller.
