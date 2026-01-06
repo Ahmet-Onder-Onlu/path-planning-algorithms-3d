@@ -360,6 +360,7 @@ def _animate_escape(
         plane_patch.set_xy(_plane_polygon(uav_xy[idx], headings[idx], wingspan_m))
         color = state_colors.get(state_frames[idx], "#1e88e5")
         plane_patch.set_facecolor(color)
+        trail.set_color(color)
         state_txt.set_text(f"t={idx*dt:4.0f} s | durum={state_frames[idx]}")
         artists = [trail, plane_patch, state_txt]
         if dyn_patch is not None and dyn_xy is not None:
@@ -1071,7 +1072,7 @@ def main() -> None:
                 dynamic_trace,
                 dyn_cfg,
                 anim_path,
-                interval_ms=int(args.anim_interval),
+                interval_ms=max(10, int(args.anim_interval * 0.5)),
                 dt=float(args.dt),
                 wingspan_m=float(args.wingspan_m),
             )

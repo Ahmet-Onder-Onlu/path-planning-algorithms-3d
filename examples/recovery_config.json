@@ -32,16 +32,16 @@
     },
     "algorithms": {
       "ctga": {
-        "dynamic_margin_m": 450.0,
-        "static_margin_m": 260.0
+        "dynamic_margin_m": 650.0,
+        "static_margin_m": 360.0
       },
       "ctga_apf": {
-        "dynamic_margin_m": 450.0,
-        "static_margin_m": 260.0
+        "dynamic_margin_m": 650.0,
+        "static_margin_m": 360.0
       },
       "ctgav2": {
         "replan_interval_s": 0.7,
-        "clear_margin_m": 260.0
+        "clear_margin_m": 360.0
       },
       "ssadwa": {
         "max_speed_mps": 50.0,
