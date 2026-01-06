@@ -35,7 +35,7 @@ Bu dosya hem senaryoyu hem de global algoritmayı seçer. Adımları takip edin:
 - **Uyumluluk anahtarları**
   - `global_algorithm`, `r_min`, `speed`, `enable_sfc`, `start/goal` vb. eski düz anahtarlar korunur. Komutta `--algo` verilirse bu değerler override edilir.
 
-### Global komutları
+### Global yol planlama terminal komutları
 - JSON’daki algoritmayı kullanarak çalıştır:  
   `python plan_static.py --params examples/static_params.json`
 - Komut satırından override (örn. sadece Theta\*):  
@@ -44,7 +44,7 @@ Bu dosya hem senaryoyu hem de global algoritmayı seçer. Adımları takip edin:
 
 ### Global çıktılar (global_output/)
 - `*_path.json` / `*_path.npy`: ENU waypoint dizisi (ham+smooth).
-- `*_waypoints.yaml`: Sabit aralıklı ENU WPL (Mission Planner için kolay okunur).
+- `*_waypoints.yaml`: Sabit aralıklı ENU WPL (!! İlglili düğüm koordinatlarına buradan bakılarak dinamik engelin hareket yörüngesi bu noktalardan biri olarak seçilebilir !!).
 - `*_qgc.waypoints`: GPS tabanlı görev dosyası (Mission Planner/QGC’ye yüklenir).
 - `*_leader_qgc.waypoints`, `*_follower_qgc.waypoints`: Formasyon WPL’leri (GPS).
 - `*_formation.json`: Formasyon parametreleri ve uyarılar.
@@ -60,7 +60,7 @@ Global rotadaki bir noktaya engel koyup kaçış simülasyonu çalıştırmak i�
   - `radius_m`, `height_m`: Engel boyutu.
   - `motion`: `type: circular` + `center_enu`, `radius_m`, `angular_speed_dps` (veya `angular_speed_rad_s/period_s`), `vertical_rate_mps`.
 - **Algoritma seçimi**
-  - `local_avoidance.algorithm`: `ctga`, `ctgav2` (varsayılan), `ssadwa`, `capf`, `apf_sa`, `swarm_apf`, `qvo`, `manka`, `hybrid`, `both` (CTGA+SSADWA+CAPF+QVO), `all/hepsi` (tüm modlar + hibrit).
+- `local_avoidance.algorithm`: `ctga`, `ctgav2` (varsayılan), `ssadwa`, `capf`, `apf_sa`, `swarm_apf`, `qvo`, `hybrid`, `both` (CTGA+SSADWA+CAPF+QVO), `all/hepsi` (tüm modlar + hibrit).
   - Her algoritma için parametre bloğu `local_avoidance.algorithms.*` altında açıklanmıştır; aynı değerler üst düzey anahtarlar olarak da korunur (uyumluluk).
 - **Genel ayarlar**
   - `pipeline.cruise_speed`, `waypoint_radius`, `max_roll_deg`, `corridor_half_width_m`.
@@ -115,6 +115,12 @@ Global rotadaki bir noktaya engel koyup kaçış simülasyonu çalıştırmak i�
 - `min_turn_radius_from_roll = V^2 / (g * tan(phi))`
 - `max_turn_rate_from_roll = g * tan(phi) / V`
 - `derive_kinematic_limits` bu değerlerden `r_min_eff`, `r_min_roll`, `v_stall`, `v_stall_turn`, `speed_eff`, `turn_rate_max` üretir ve `log.txt`’ye yazar.
+
+## Ek: ArduPilot SITL + Mission Planner uçuşu
+- WSL/Ubuntu üzerinde ArduPilot SITL’i başlatın ve `tcp:127.0.0.1:5760` ile dinleyin; Windows’tan Mission Planner ile bağlanın.
+- Global rota/hazard üretimi sonrası guided pipeline’ı çalıştırın:  
+  `python3 path_planner/run_guided_pipeline.py --path-json sim/output/dstarlite_path.json --config examples/recovery_config.json --hazard-json sim/output/hazards_cache.json --origin-lat 41.03573 --origin-lon 28.9876 --origin-alt 488 --sitl tcp:127.0.0.1:5760 --local-algorithm apf --arm --set-guided`
+- Mission Planner’da **Flight Plan -> Load WP** ile `global_output/*.waypoints` dosyasını yükleyip **Write** yapın; GUIDED moda geçip simülasyonu başlatın (SITL konsolunda arm/guided komutlarını doğrulamak isteyebilirsiniz).
 
 ## Lisans
 - Proje lisansı: `LICENSE` (Apache-2.0). Kısıtları ve izinleri göz önünde bulundurun.

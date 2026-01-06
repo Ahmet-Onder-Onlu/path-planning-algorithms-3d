@@ -61,7 +61,7 @@ Bu belge üç örnek JSON dosyasındaki tüm parametrelerin ne işe yaradığın
 
 - **aircraft_model.mass_kg / weight_N / rho / wing_span_m / wing_area_m2 / aspect_ratio_AR / CL_max**: Aero parametreleri; kinematik ve dönüş yarıçapı türetmelerinde kullanılır.
 
-- **local_avoidance.algorithm**: Aktif lokal algoritma (`ctga`, `ctgav2`, `ssadwa`, `capf`, `apf_sa`, `swarm_apf`, `qvo`, `manka`, `hybrid`, `both`, `all/hepsi`).
+- **local_avoidance.algorithm**: Aktif lokal algoritma (`ctga`, `ctgav2`, `ssadwa`, `capf`, `apf_sa`, `swarm_apf`, `qvo`, `hybrid`, `both`, `all/hepsi`).
 - **local_avoidance.rejoin_lookahead_m**: Global rotaya yeniden katılım için ileri bakış mesafesi (m).
 - **local_avoidance.recovery_l1_distance_m**: L1 geri dönüş mesafe parametresi (m).
 
@@ -96,18 +96,6 @@ Bu belge üç örnek JSON dosyasındaki tüm parametrelerin ne işe yaradığın
 - **qvo.alpha_max_deg**: Maks sapma açısı (deg).
 - **qvo.vz_gain**: Dikey hız kazancı.
 
-- **manka.k_att / k_rep**: Çekici/itici kazançlar.
-- **manka.d_safe_m**: Güvenli mesafe.
-- **manka.distance_decay_m / time_decay_s**: Mesafe/zaman bozunum parametreleri.
-- **manka.tcpa_soft_s / cpa_soft_m / tcpa_crit_s / cpa_crit_m / tcpa_hyst_s / cpa_hyst_m**: TCPA/CPA yumuşak-kritik eşikleri ve histerezisler (s, m).
-- **manka.horizon_s**: Plan ufku (s).
-- **manka.delta_max_deg / delta_samples**: Yön aralığı (deg) ve örnek sayısı.
-- **manka.commit_time_s**: Kararı tutma süresi (s).
-- **manka.goal_threshold_m**: Hedef toleransı (m).
-- **manka.theta_max_deg**: Tırmanış/iniş yön açı limiti (deg).
-- **manka.h_min_m / h_step_m**: Minimum irtifa ve tırmanma basamağı (m).
-- **manka.alpha_climb / alpha_desc**: Tırmanış/iniş ağırlıkları.
-- **manka.w_obs / w_goal / w_turn / w_fuel / w_clear**: Çoklu amaç ağırlıkları.
 
 ### Dinamik Engel
 - **dynamic.enabled**: Dinamik engel simülasyonunu aç/kapat.

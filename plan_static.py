@@ -1173,13 +1173,14 @@ def main():
     cfg_with_alias.setdefault("origin_alt", mission.get("origin_alt", cfg.get("origin_alt", cfg.get("ardupilot_origin_alt"))))
     obstacles_raw=_load_obstacles_with_hazards(cfg_with_alias)
     formation_cfg = cfg.get("formation")
+    if isinstance(formation_cfg, dict) and formation_cfg.get("enabled") is False:
+        formation_cfg = None
     obstacles=_inflate_obstacles_for_formation(obstacles_raw, formation_cfg)
     sampling_mode=(prm_cfg.get("sampling_mode", cfg.get("sampling_mode", "gaussian")) or "gaussian").strip().lower()
     bias_ratio=float(prm_cfg.get("obstacle_bias_ratio", cfg.get("obstacle_bias_ratio",0.5))); sigma_scale=float(prm_cfg.get("obstacle_sigma_scale", cfg.get("obstacle_sigma_scale",1.0)))
     seed=cfg.get("seed",None); 
     if seed is not None: np.random.seed(int(seed))
     bounds=_bounds_from_config({"map_bounds": mission.get("map_bounds", cfg.get("map_bounds")), "map_margin": cfg.get("map_margin", 500.0)}, start, goal, obstacles)
-    formation_cfg = cfg.get("formation")
     export_gif = bool(outputs_cfg.get("formation_gif", outputs_cfg.get("export_gif", cfg.get("export_gif", True))))
     t_graph0 = time.perf_counter()
     if sampling_mode in ("gaussian","biased","obstacle"):
@@ -1298,10 +1299,11 @@ def main():
             return False
 
     if success_rows:
-        comparison_png = out_dir / "global_karsilastirma.png"
-        _safe_plot(comparison_png, "perspective", success_rows)
-        comparison_top = comparison_png.with_name(f"{comparison_png.stem}_top{comparison_png.suffix}")
-        _safe_plot(comparison_top, "top", success_rows)
+        if len(success_rows) > 1:
+            comparison_png = out_dir / "global_karsilastirma.png"
+            _safe_plot(comparison_png, "perspective", success_rows)
+            comparison_top = comparison_png.with_name(f"{comparison_png.stem}_top{comparison_png.suffix}")
+            _safe_plot(comparison_top, "top", success_rows)
 
         for res in success_rows:
             algo_tag = res.get("algo", "path")

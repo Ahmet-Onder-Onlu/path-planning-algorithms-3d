@@ -25,7 +25,7 @@ Bu belge, depo kökünde yer alan kodların ne yaptığını ve başlıca sını
   - `_run_simulation`: Adım adım pipeline sürümü; `IntegratedUAVNavigationPipeline` ile lokal/yedek mod.
   - `_plot_escape`, `_plot_escape_with_top_view`, `animate_dynamic_simulation` (visualize) üzerinden çıktı görselleri.
   - `_write_step_log`, `_update_summary_log`: `dynamic_escape_log.txt` ve `log.txt` güncellemeleri.
-  - `main()`: Argümanlar (`--static-params`, `--global-path`, `--config`, `--png-out`, `--anim-out`, `--extra-view`, `--dt`, `--steps`, `--speed`, `--log-out`, `--path-out`, `--waypoint-out`, `--wingspan-m`). JSON’daki `local_avoidance.algorithm` değeri `ctga/ctgav2/ssadwa/capf/apf_sa/swarm_apf/qvo/manka/hybrid/both/all` modlarını belirler.
+  - `main()`: Argümanlar (`--static-params`, `--global-path`, `--config`, `--png-out`, `--anim-out`, `--extra-view`, `--dt`, `--steps`, `--speed`, `--log-out`, `--path-out`, `--waypoint-out`, `--wingspan-m`). JSON’daki `local_avoidance.algorithm` değeri `ctga/ctgav2/ssadwa/capf/apf_sa/swarm_apf/qvo/hybrid/both/all` modlarını belirler.
 
 ### report_local_algorithms.py
 - Lokal algoritmaların çalışma raporlarını derlemek için yardımcı script (karşılaştırma tabloları/grafikler üretmek için istatistik toplar).
@@ -114,7 +114,6 @@ Bu belge, depo kökünde yer alan kodların ne yaptığını ve başlıca sını
   - **swarm_apf.py** – `SwarmAPFPlanner`: Sürü tabanlı potansiyel alan; `RepulsiveObject` engel temsili.
   - **ssadwa.py** – `SSADWAPlanner`: Stochastic sampling + Dynamic Window Approach; `_TrajectorySample` örnek yörüngeleri tutar.
   - **qvo.py** – `QuaternionVOPlanner`: Quaternion tabanlı 3B çarpışma öngörüsü; `QVOCommand` sonuç container.
-  - **manka.py** – `MANKAPlanner`: Hibrit öngörülü APF; `MankaCommand` ve `_Candidate` aday çözümler.
   - **tpa.py** – `TPAPlanner`: Basit takip/kaçınma politikası (örnek/şablon).
 
 ### back_to_global altı

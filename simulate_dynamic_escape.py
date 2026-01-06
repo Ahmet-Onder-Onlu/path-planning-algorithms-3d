@@ -850,6 +850,8 @@ def main() -> None:
 
     static_cfg = _load_json(Path(args.static_params))
     recovery_cfg = _load_json(Path(args.config))
+    outputs_cfg = recovery_cfg.get("outputs", {}) or {}
+    export_gif = bool(outputs_cfg.get("export_gif", True))
     all_obstacles = _load_static_obstacles(static_cfg)
     global_path = _load_path(Path(args.global_path))
     global_label = _global_label_from_path(args.global_path)
@@ -874,7 +876,6 @@ def main() -> None:
         "advanced_dwa",
         "advanced-dwa",
         "advanced_dynamic_window",
-        "manka",
     }
     algo_selection = str(local_cfg.get("algorithm", "ctga")).lower()
     if algo_selection == "both":
@@ -887,6 +888,7 @@ def main() -> None:
         algo_modes = [algo_selection]
     else:
         algo_modes = ["ctga"]
+    multi_mode = len(algo_modes) > 1
 
     bounds = static_cfg.get("map_bounds") or [[0, 10000], [0, 10000], [0, 5000]]
     corridor_half_width = _corridor_half_width(static_cfg)
@@ -922,8 +924,6 @@ def main() -> None:
             plot_local_label = "Swarm-APF"
         elif pipeline.local_algo in ("qvo", "quat_vo", "3dvo", "vo_quat"):
             plot_local_label = "QVO (Quat 3D-VO)"
-        elif pipeline.local_algo in ("manka",):
-            plot_local_label = "MANKA (Hybrid Predictive APF)"
         elif pipeline.local_algo:
             plot_local_label = pipeline.local_algo.upper()
         else:
@@ -987,9 +987,9 @@ def main() -> None:
         log_path = _with_suffix(Path(args.log_out), suffix)
         _write_step_log(log_path, records)
 
-        origin_lat = static_cfg.get("origin_lat")
-        origin_lon = static_cfg.get("origin_lon")
-        origin_alt = static_cfg.get("origin_alt", 0.0)
+        origin_lat = static_cfg.get("origin_lat", recovery_cfg.get("ardupilot_origin_lat"))
+        origin_lon = static_cfg.get("origin_lon", recovery_cfg.get("ardupilot_origin_lon"))
+        origin_alt = static_cfg.get("origin_alt", recovery_cfg.get("ardupilot_origin_alt", 0.0))
         waypoint_path = _with_suffix(Path(args.waypoint_out), suffix)
         waypoints_written = False
         if origin_lat is not None and origin_lon is not None:
@@ -1030,26 +1030,30 @@ def main() -> None:
         else:
             print("Waypoints olusturulamadi (origin bilgisi eksik).")
 
-        anim_out = (args.anim_out or "").strip()
-        # Always attempt to save an animation when a path is given; if empty, fall back to PNG name with .gif
-        if not anim_out:
-            fallback_gif = Path(args.png_out).with_suffix(".gif")
-            anim_out = str(fallback_gif)
-        anim_path = _with_suffix(Path(anim_out), suffix)
-        _animate_escape(
-            bounds,
-            global_path,
-            executed,
-            states,
-            all_obstacles,
-            dynamic_trace,
-            dyn_cfg,
-            anim_path,
-            interval_ms=int(args.anim_interval),
-            dt=float(args.dt),
-            wingspan_m=float(args.wingspan_m),
-        )
-        print(f"Animasyon kaydedildi -> {anim_path}")
+        allow_gif = export_gif and not multi_mode
+        if allow_gif:
+            anim_out = (args.anim_out or "").strip()
+            # Always attempt to save an animation when a path is given; if empty, fall back to PNG name with .gif
+            if not anim_out:
+                fallback_gif = Path(args.png_out).with_suffix(".gif")
+                anim_out = str(fallback_gif)
+            anim_path = _with_suffix(Path(anim_out), suffix)
+            _animate_escape(
+                bounds,
+                global_path,
+                executed,
+                states,
+                all_obstacles,
+                dynamic_trace,
+                dyn_cfg,
+                anim_path,
+                interval_ms=int(args.anim_interval),
+                dt=float(args.dt),
+                wingspan_m=float(args.wingspan_m),
+            )
+            print(f"Animasyon kaydedildi -> {anim_path}")
+        else:
+            print("Animasyon atlandi (GIF kapali veya birden cok algoritma karsilastirma modu).")
 
         results_summary.append(
             {

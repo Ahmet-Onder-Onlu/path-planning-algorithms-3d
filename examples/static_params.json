@@ -26,7 +26,7 @@
       "obstacle_sigma_scale": 1.0
     },
     "kinematic_limits": {
-      "r_min": 55.0,
+      "r_min": 441.0,
       "speed": 50.0,
       "max_pitch_deg": 12.0,
       "max_roll_deg": 30.0,
@@ -35,13 +35,14 @@
     "waypoint_axis_spacing": [2.0, 3.0, 10.0]
   },
   "formation": {
+    "enabled": false,
     "leader_back_m": 100.0,
     "leader_vertical_m": 0.0,
     "follower_trail_m": 400.0,
     "follower_lateral_m": 300.0,
     "follower_vertical_m": 200.0,
     "follower_mode": "body",
-    "formation_change_enabled": true,
+    "formation_change_enabled": false,
     "formation_rejoin_clearance_m": 100.0,
     "formation_corridor_margin_m": 50.0,
     "formation_corridor_margin_z": 30.0,
@@ -79,7 +80,7 @@
     "export_png": true,
     "export_json": true,
     "export_gif": true,
-    "formation_gif": true,
+    "formation_gif": false,
     "gif_speedup": 10.0
   }
 }
