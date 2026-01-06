@@ -167,8 +167,11 @@ class IntegratedUAVNavigationPipeline:
         self._clear_counter = 0
         self._risk_confirm_steps = int(max(1, float(self.local_cfg.get("risk_confirm_steps", 3))))
         self._risk_clear_steps = int(max(1, float(self.local_cfg.get("risk_clear_steps", 5))))
-        self.engage_distance = float(self.local_cfg.get("engage_distance_m", max(0.9 * self.detection_range, 0.0)))
-        self.exit_distance = float(self.local_cfg.get("exit_distance_m", 1.1 * self.detection_range))
+        # Engage/exit distances (helps avoid late turns or cutting through the obstacle)
+        engage_default = max(self.safety_radius + 200.0, 0.8 * self.detection_range)
+        exit_default = max(self.safety_radius + 300.0, self.detection_range)
+        self.engage_distance = float(self.local_cfg.get("engage_distance_m", engage_default))
+        self.exit_distance = float(self.local_cfg.get("exit_distance_m", exit_default))
         if self.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window"):
             self.ssadwa_planner = self._build_ssadwa()
         if self.local_algo in ("capf", "apf_cauchy"):
@@ -851,6 +854,11 @@ class IntegratedUAVNavigationPipeline:
             allow_replan = self.local_algo != "ctgav2" or not self._ctgav2_locked
             approaching = threat.get("approaching") if threat else None
             should_replan = self._ctga_replan_timer >= self.ctga_replan_interval and allow_replan
+            if not threat or (not threat.get("risk") and not threat.get("detected")):
+                if self.local_path is not None and self._ctga_path_clear(self.local_path, obstacles):
+                    should_replan = False
+                else:
+                    should_replan = should_replan and bool(self.local_path is None)
             if self.local_algo == "ctgav2":
                 # Replan only while obstacle still ahead/approaching.
                 if threat:
