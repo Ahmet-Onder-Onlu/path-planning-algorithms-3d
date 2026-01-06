@@ -6,5 +6,14 @@ from .swarm_apf import SwarmAPFPlanner
 from .capf import CAPFPlanner
 from .ssadwa import SSADWAPlanner
 from .qvo import QuaternionVOPlanner
+from .ctga_apf import CTGAAPFPlanner
 
-__all__ = ["CTGAPlanner", "APFSAPlanner", "SwarmAPFPlanner", "CAPFPlanner", "SSADWAPlanner", "QuaternionVOPlanner"]
+__all__ = [
+    "CTGAPlanner",
+    "CTGAAPFPlanner",
+    "APFSAPlanner",
+    "SwarmAPFPlanner",
+    "CAPFPlanner",
+    "SSADWAPlanner",
+    "QuaternionVOPlanner",
+]

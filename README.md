@@ -60,7 +60,18 @@ Global rotadaki bir noktaya engel koyup kaçış simülasyonu çalıştırmak i�
   - `radius_m`, `height_m`: Engel boyutu.
   - `motion`: `type: circular` + `center_enu`, `radius_m`, `angular_speed_dps` (veya `angular_speed_rad_s/period_s`), `vertical_rate_mps`.
 - **Algoritma seçimi**
-- `local_avoidance.algorithm`: `ctga`, `ctgav2` (varsayılan), `ssadwa`, `capf`, `apf_sa`, `swarm_apf`, `qvo`, `hybrid`, `both` (CTGA+SSADWA+CAPF+QVO), `all/hepsi` (tüm modlar + hibrit).
+  - `local_avoidance.algorithm`:  
+    - `ctga` (CTGA + L1)  
+    - `ctga_apf` / `cpa_apf` (CPA-APF faz kilitli CTGA+APF)  
+    - `ctgav2` (CTGA once+clear)  
+    - `ssadwa` / `advanced_dwa` / `advanced_dynamic_window` (CPA+DWA)  
+    - `capf` / `apf_cauchy` (Cauchy APF)  
+    - `apf_sa` / `apfsa` (Simulated Annealing APF)  
+    - `swarm_apf` / `swarm-apf` / `swarmapf` (Sürü APF)  
+    - `qvo` / `quat_vo` / `3dvo` / `vo_quat` (Quaternion 3D-VO)  
+    - `hybrid` (hybrid profile, base `ctga`)  
+    - `both` (CTGA+SSADWA+CAPF+QVO karşılaştırması)  
+    - `all` / `hepsi` (tüm modlar + hibrit)  
   - Her algoritma için parametre bloğu `local_avoidance.algorithms.*` altında açıklanmıştır; aynı değerler üst düzey anahtarlar olarak da korunur (uyumluluk).
 - **Genel ayarlar**
   - `pipeline.cruise_speed`, `waypoint_radius`, `max_roll_deg`, `corridor_half_width_m`.
@@ -71,9 +82,9 @@ Global rotadaki bir noktaya engel koyup kaçış simülasyonu çalıştırmak i�
 
 ### Lokal komutları
 - JSON’daki algoritmayı kullanarak simülasyon:  
-  `python simulate_dynamic_escape.py --static-params examples/static_params.json --global-path global_output/dstarlite_path.json --config examples/recovery_config.json --png-out local_output/dynamic_escape.png --anim-out local_output/dynamic_escape.gif --extra-view top`
+  `python simulate_dynamic_escape.py --global-path global_output/dstarlite_path.json --config examples/recovery_config.json --png-out local_output/dynamic_escape.png --anim-out local_output/dynamic_escape.gif --extra-view top`
 - Sadece tek algoritma override (ör. CAPF):  
-  `python simulate_dynamic_escape.py --static-params examples/static_params.json --global-path global_output/dstarlite_path.json --config examples/recovery_config.json --png-out local_output/dynamic_escape_capf.png --anim-out "" --extra-view top`
+  `python simulate_dynamic_escape.py --global-path global_output/dstarlite_path.json --config examples/recovery_config.json --png-out local_output/dynamic_escape_capf.png --anim-out "" --extra-view top`
   > Not: Override vermek yerine `local_avoidance.algorithm` değerini dosyada değiştirmek önerilir; `--config` aynı kalır.
 
 ### Lokal çıktılar (local_output/)

@@ -20,7 +20,7 @@
     "export_gif": true
   },
   "local_avoidance": {
-    "algorithm": "SSADWA",
+    "algorithm": "ctga",
     "rejoin_lookahead_m": 1000.0,
     "recovery_l1_distance_m": 320.0,
     "hybrid": {
@@ -94,7 +94,7 @@
     "tcpa_horizon_s": 75.0,
     "obstacle": {
       "position_enu": [7343.158, 5970.208, 0.0],
-      "radius_m": 200.0,
+      "radius_m": 100.0,
       "height_m": 3100.0,
       "speed_mps": 0.0,
       "heading_deg": 0.0,
