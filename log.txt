@@ -12,15 +12,15 @@ Algoritma    |   Sure (s) |  Toplam Dugum (adet) |   Kesfedilen (adet) |  Yol Du
 Theta*       |      0.408 |                 2000 |                 177 |                  3 |     11556.6
 
 Dinamik Engel Kacis Ozeti:
-  Lokal Planlayici: Lokal Planlayici (SSADWA (CPA+DWA))
+  Lokal Planlayici: Lokal Planlayici (CTGA + L1)
   Geri Donus      : Placeholder Navigasyon
-  Engel Algilama  : 302 s
-  Lokal Kacis Suresi : 47.0 s
-  Geri Donus Suresi : 28.0 s
-  Maksimum Sapma : 195.2 m
+  Engel Algilama  : 303 s
+  Lokal Kacis Suresi : 18.0 s
+  Geri Donus Suresi : 0.0 s
+  Maksimum Sapma : 333.0 m
   Gorev Tamamlandi mi? : Evet
 
 Lokal Algoritma Karsilastirmasi:
   Algoritma        | Sim Sure (s) | Yol Uz. (m) | Node (adet) | Lokal Sure (s) | Geri Donus (s) | Tamamlandi
   -----------------+--------------+------------+------------+----------------+----------------+-----------
-  SSADWA (CPA+DWA) |        1.059 |    15033.4 |        395 |           47.0 |           28.0 |      Evet
+  CTGA + L1        |        0.015 |    15080.0 |        378 |           18.0 |            0.0 |      Evet

@@ -22,6 +22,7 @@ import numpy as np
 from path_planner.back_to_global import L1RecoveryPlanner
 from path_planner.local_planner import (
     APFSAPlanner,
+    CTGAAPFPlanner,
     CAPFPlanner,
     QuaternionVOPlanner,
     SSADWAPlanner,
@@ -63,6 +64,8 @@ class IntegratedUAVNavigationPipeline:
         ctga_cfg = self.local_cfg.get("ctga", {}) if isinstance(self.local_cfg, dict) else {}
         ctgav2_cfg = self.local_cfg.get("ctgav2", {}) if isinstance(self.local_cfg, dict) else {}
         algo_raw = str(self.local_cfg.get("algorithm", "ctga")).lower()
+        if algo_raw in ("cpa_apf", "cpa-apf", "cpaapf", "ctga_apf", "ctga-apf", "ctgaapf"):
+            algo_raw = "ctga_apf"
         self.hybrid_profile: Optional[str] = None
         if algo_raw in ("hybrid", "hybir", "hybrid2", "hybrid3"):
             self.hybrid_profile = "hybrid" if algo_raw in ("hybrid", "hybir") else algo_raw
@@ -79,6 +82,7 @@ class IntegratedUAVNavigationPipeline:
         self.qvo_planner: Optional[QuaternionVOPlanner] = None
         self.apf_sa_planner: Optional[APFSAPlanner] = None
         self.swarm_apf_planner: Optional[SwarmAPFPlanner] = None
+        self.ctga_apf_planner: Optional[CTGAAPFPlanner] = None
         self.dynamic_cfg = cfg.get("dynamic", {}) or {}
         self.nav_state = "normal"
         self.dynamic_obstacle = self._parse_dynamic_obstacle(self.dynamic_cfg.get("obstacle"))
@@ -159,6 +163,12 @@ class IntegratedUAVNavigationPipeline:
         self._current_ctga_radius: Optional[float] = None
         self._last_threat = {"risk": False, "distance": float("inf"), "tcpa": float("inf"), "detected": False}
         self._ctgav2_locked = False
+        self._risk_counter = 0
+        self._clear_counter = 0
+        self._risk_confirm_steps = int(max(1, float(self.local_cfg.get("risk_confirm_steps", 3))))
+        self._risk_clear_steps = int(max(1, float(self.local_cfg.get("risk_clear_steps", 5))))
+        self.engage_distance = float(self.local_cfg.get("engage_distance_m", max(0.9 * self.detection_range, 0.0)))
+        self.exit_distance = float(self.local_cfg.get("exit_distance_m", 1.1 * self.detection_range))
         if self.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window"):
             self.ssadwa_planner = self._build_ssadwa()
         if self.local_algo in ("capf", "apf_cauchy"):
@@ -169,6 +179,8 @@ class IntegratedUAVNavigationPipeline:
             self.apf_sa_planner = self._build_apf_sa()
         if self.local_algo in ("swarm_apf", "swarm-apf", "swarmapf"):
             self.swarm_apf_planner = self._build_swarm_apf()
+        if self.local_algo in ("ctga_apf",):
+            self.ctga_apf_planner = self._build_ctga_apf()
 
     # ------------------------------------------------------------------ utils
     def _load_config(self, config_file: Optional[str]) -> ConfigDict:
@@ -265,6 +277,11 @@ class IntegratedUAVNavigationPipeline:
             cfg = dict(cfg)
             cfg["min_speed_mps"] = max(8.0, 0.35 * self.cruise_speed)
         return SwarmAPFPlanner(cfg)
+
+    def _build_ctga_apf(self) -> CTGAAPFPlanner:
+        cfg = self.local_cfg.get("ctga_apf", {}) if isinstance(self.local_cfg, dict) else {}
+        cfg = cfg or self.local_cfg or {}
+        return CTGAAPFPlanner(cfg, cruise_speed=self.cruise_speed, max_bank_deg=float(self.pipeline_cfg.get("max_roll_deg", 35.0)))
 
     def _current_waypoint(self) -> np.ndarray:
         return self.global_path[min(self.current_waypoint_idx, len(self.global_path) - 1)]
@@ -714,6 +731,12 @@ class IntegratedUAVNavigationPipeline:
             self._ctga_release_radius = None
             self._ctgav2_locked = False
             return
+        if self.local_algo in ("ctga_apf",):
+            self.local_path = None
+            self.local_guidance.set_path(None)
+            self._ctga_release_radius = None
+            self._ctgav2_locked = False
+            return
         if self.local_algo in ("apf_sa", "apfsa"):
             if self.apf_sa_planner is None:
                 self.apf_sa_planner = self._build_apf_sa()
@@ -816,6 +839,8 @@ class IntegratedUAVNavigationPipeline:
             return self._plan_local_capf(position, velocity, heading, obstacles, dt, threat)
         if self.local_algo in ("qvo", "quat_vo", "3dvo", "vo_quat"):
             return self._plan_local_qvo(position, velocity, heading, dt, threat)
+        if self.local_algo in ("ctga_apf",):
+            return self._plan_local_ctga_apf(position, velocity, heading, obstacles, dt, threat)
         if self.local_path is None or len(self.local_path) < 2:
             fallback = np.vstack([position, self._rejoin_target()])
             self.local_path = np.asarray(fallback, dtype=float)
@@ -933,6 +958,33 @@ class IntegratedUAVNavigationPipeline:
         dist = self._distance_to_target(position, waypoint)
         return cmd.velocity, cmd.heading, cmd.roll, waypoint, dist
 
+    def _plan_local_ctga_apf(
+        self,
+        position: np.ndarray,
+        velocity: np.ndarray,
+        heading: float,
+        obstacles: Optional[Sequence[Sequence[float]]],
+        dt: float,
+        threat: Optional[Dict[str, Any]] = None,
+    ) -> tuple[np.ndarray, float, float, np.ndarray, float]:
+        if self.ctga_apf_planner is None:
+            self.ctga_apf_planner = self._build_ctga_apf()
+        goal = self._rejoin_target()
+        cmd = self.ctga_apf_planner.plan(
+            position,
+            velocity,
+            heading,
+            goal,
+            obstacles,
+            self.get_dynamic_state(),
+            threat,
+            None,
+            dt,
+        )
+        waypoint = np.asarray(cmd.lookahead, dtype=float)
+        dist = self._distance_to_target(position, waypoint)
+        return cmd.velocity, cmd.heading, cmd.roll, waypoint, dist
+
     def _plan_recovery(
         self, position: np.ndarray, velocity: np.ndarray
     ) -> tuple[np.ndarray, float, float, np.ndarray, float]:
@@ -957,7 +1009,20 @@ class IntegratedUAVNavigationPipeline:
         vel = np.asarray(uav_velocity, dtype=float)
         self._update_dynamic_position(dt)
         threat = self._evaluate_dynamic_threat(pos, vel)
-        if threat["risk"] and threat.get("approaching", False):
+        if threat["risk"] and threat.get("approaching", False) and threat.get("distance", float("inf")) <= self.engage_distance:
+            self._risk_counter += 1
+        else:
+            self._risk_counter = 0
+
+        if self.nav_state == "local_avoidance":
+            if (not threat["risk"]) or (threat.get("distance", float("inf")) >= self.exit_distance):
+                self._clear_counter += 1
+            else:
+                self._clear_counter = 0
+        else:
+            self._clear_counter = 0
+
+        if self._risk_counter >= self._risk_confirm_steps:
             self._enter_local_mode(pos, vel, obstacles, threat)
         elif self.nav_state == "local_avoidance":
             if self.local_path is not None:
@@ -966,6 +1031,7 @@ class IntegratedUAVNavigationPipeline:
             elif (
                 (self.ctga_exit_when_not_approaching and (not threat["risk"] and not threat.get("approaching", False)))
                 or not threat["detected"]
+                or self._clear_counter >= self._risk_clear_steps
             ):
                 self._enter_recovery_mode()
         if self.nav_state == "recovery":

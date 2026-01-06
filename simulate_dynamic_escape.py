@@ -241,7 +241,16 @@ def _draw_static_topdown(ax, obstacles: Sequence[Any]) -> None:
         if isinstance(obs, dict) and obs.get("type") == "polygon":
             verts = np.asarray(obs.get("vertices", []), dtype=float)
             if verts.ndim == 2 and verts.shape[0] >= 3:
-                poly = patches.Polygon(verts[:, :2], closed=True, fill=False, edgecolor="#b0bec5", linewidth=1.0)
+                poly = patches.Polygon(
+                    verts[:, :2],
+                    closed=True,
+                    fill=True,
+                    facecolor="#ef9a9a",
+                    edgecolor="#c62828",
+                    linewidth=1.2,
+                    alpha=0.35,
+                    linestyle="-",
+                )
                 ax.add_patch(poly)
             continue
         arr = np.asarray(obs, dtype=float).reshape(-1)
@@ -301,7 +310,7 @@ def _animate_escape(
         if dyn_xy.size == 0:
             dyn_xy = None
 
-    state_colors = {"normal": "#1e88e5", "local_avoidance": "#d32f2f", "recovery": "#2e7d32"}
+    state_colors = {"normal": "#1e88e5", "local_avoidance": "#d32f2f", "recovery": "#1565c0"}
     state_frames: List[str] = []
     if states:
         for idx in range(len(uav_xy)):
@@ -858,36 +867,49 @@ def main() -> None:
 
     local_cfg = recovery_cfg.get("local_avoidance", {}) or {}
     hybrid_aliases = ("hybrid", "hybir")
+    alias_map = {
+        "cpa_apf": "ctga_apf",
+        "cpa-apf": "ctga_apf",
+        "ctga-apf": "ctga_apf",
+        "ctgaapf": "ctga_apf",
+        "apfsa": "apf_sa",
+        "apf_cauchy": "capf",
+        "swarm-apf": "swarm_apf",
+        "swarmapf": "swarm_apf",
+        "quat_vo": "qvo",
+        "3dvo": "qvo",
+        "vo_quat": "qvo",
+        "advanced_dwa": "ssadwa",
+        "advanced-dwa": "ssadwa",
+        "advanced_dynamic_window": "ssadwa",
+    }
     solo_algorithms = {
         "ctga",
+        "ctga_apf",
         "ctgav2",
         "ssadwa",
         "capf",
-        "apf_cauchy",
         "apf_sa",
-        "apfsa",
         "swarm_apf",
-        "swarm-apf",
-        "swarmapf",
         "qvo",
-        "quat_vo",
-        "3dvo",
-        "vo_quat",
-        "advanced_dwa",
-        "advanced-dwa",
-        "advanced_dynamic_window",
     }
-    algo_selection = str(local_cfg.get("algorithm", "ctga")).lower()
+    algo_selection_raw = str(local_cfg.get("algorithm", "ctga")).lower()
+    algo_selection = alias_map.get(algo_selection_raw, algo_selection_raw)
+
+    def _uniq(seq):
+        return list(dict.fromkeys(seq))
+
     if algo_selection == "both":
         algo_modes = ["ctga", "ssadwa", "capf", "qvo"]
     elif algo_selection in ("all", "hepsi"):
-        algo_modes = ["hybrid"] + sorted(solo_algorithms)
+        algo_modes = ["hybrid"] + list(solo_algorithms)
     elif algo_selection in hybrid_aliases:
         algo_modes = ["hybrid"]
-    elif algo_selection in solo_algorithms:
-        algo_modes = [algo_selection]
+    elif algo_selection in solo_algorithms or algo_selection in alias_map:
+        algo_modes = [_uniq([alias_map.get(algo_selection, algo_selection)])[0]]
     else:
         algo_modes = ["ctga"]
+    algo_modes = _uniq([alias_map.get(a, a) for a in algo_modes])
     multi_mode = len(algo_modes) > 1
 
     bounds = static_cfg.get("map_bounds") or [[0, 10000], [0, 10000], [0, 5000]]
@@ -912,6 +934,8 @@ def main() -> None:
             plot_local_label = f"Hybrid ({pipeline.local_algo.upper()})"
         elif pipeline.local_algo in ("ctga", "ctga + l1"):
             plot_local_label = "CTGA + L1"
+        elif pipeline.local_algo in ("ctga_apf", "ctga-apf", "cpa_apf"):
+            plot_local_label = "CPA-APF (CTGA+APF Faz Kilitli)"
         elif pipeline.local_algo in ("ctgav2",):
             plot_local_label = "CTGA v2 (Once + Clear)"
         elif pipeline.local_algo in ("ssadwa", "advanced_dwa", "advanced-dwa", "advanced_dynamic_window"):

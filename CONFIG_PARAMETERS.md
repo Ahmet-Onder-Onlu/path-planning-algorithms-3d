@@ -61,7 +61,7 @@ Bu belge üç örnek JSON dosyasındaki tüm parametrelerin ne işe yaradığın
 
 - **aircraft_model.mass_kg / weight_N / rho / wing_span_m / wing_area_m2 / aspect_ratio_AR / CL_max**: Aero parametreleri; kinematik ve dönüş yarıçapı türetmelerinde kullanılır.
 
-- **local_avoidance.algorithm**: Aktif lokal algoritma (`ctga`, `ctgav2`, `ssadwa`, `capf`, `apf_sa`, `swarm_apf`, `qvo`, `hybrid`, `both`, `all/hepsi`).
+- **local_avoidance.algorithm**: Aktif lokal algoritma (`ctga`, `ctga_apf`/`cpa_apf`, `ctgav2`, `ssadwa`, `capf`, `apf_sa`, `swarm_apf`, `qvo`, `hybrid`, `both`, `all/hepsi`).
 - **local_avoidance.rejoin_lookahead_m**: Global rotaya yeniden katılım için ileri bakış mesafesi (m).
 - **local_avoidance.recovery_l1_distance_m**: L1 geri dönüş mesafe parametresi (m).
 
