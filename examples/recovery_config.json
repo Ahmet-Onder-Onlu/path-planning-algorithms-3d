@@ -1,6 +1,6 @@
 {
   "pipeline": {
-    "cruise_speed": 40.0,
+    "cruise_speed": 60.0,
     "waypoint_radius": 441.0,
     "max_roll_deg": 35.0,
     "corridor_half_width_m": 0.0
@@ -20,15 +20,15 @@
     "export_gif": true
   },
   "local_avoidance": {
-    "algorithm": "ctga",
+    "algorithm": "hybrid",
     "rejoin_lookahead_m": 1000.0,
     "recovery_l1_distance_m": 320.0,
     "hybrid": {
-      "base_algorithm": "ctga",
+      "base_algorithm": "capf",
       "ctga_keep_target_on_replan": true,
       "ctga_exit_when_safe": true,
-      "ctga_replan_interval_s": 0.8,
-      "release_margin_m": 45.0
+      "ctga_replan_interval_s": 15,
+      "release_margin_m": 300.0
     },
     "algorithms": {
       "ctga": {
@@ -40,8 +40,8 @@
         "static_margin_m": 360.0
       },
       "ctgav2": {
-        "replan_interval_s": 0.7,
-        "clear_margin_m": 360.0
+      "replan_interval_s": 0.1,
+      "clear_margin_m": 1000.0
       },
       "ssadwa": {
         "max_speed_mps": 50.0,
@@ -93,7 +93,7 @@
     "safety_radius_m": 450.0,
     "tcpa_horizon_s": 75.0,
     "obstacle": {
-      "position_enu": [7343.158, 6470.208, 0.0],
+      "position_enu": [8186.475, 5519.415, 0.0],
       "radius_m": 100.0,
       "height_m": 3100.0,
       "speed_mps": 0.0,
@@ -103,7 +103,7 @@
         "type": "circular",
         "radius_m": 200.0,
         "angular_speed_dps": 5.0,
-        "center_enu": [7343.158, 6270.208, 0.0],
+        "center_enu": [8186.475, 5819.415, 0.0],
         "phase_deg": 0.0,
         "vertical_rate_mps": 0.0
       }

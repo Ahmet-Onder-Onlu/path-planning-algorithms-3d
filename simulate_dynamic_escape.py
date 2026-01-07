@@ -91,6 +91,17 @@ def _load_static_obstacles(cfg: Dict[str, Any]) -> List[Any]:
                     base.extend(hazard_data)
             except Exception as exc:
                 print(f"[warn] Hazard cache {hazard_file} okunamadi: {exc}")
+    # Ek: global ciktilardaki hazard cache (ENG/Poly) varsa ekle
+    default_cache = Path("global_output/hazards_cache.json")
+    if default_cache.is_file():
+        try:
+            hazard_data = json.loads(default_cache.read_text(encoding="utf-8"))
+            if isinstance(hazard_data, dict):
+                base.append(hazard_data)
+            elif isinstance(hazard_data, list):
+                base.extend(hazard_data)
+        except Exception as exc:
+            print(f"[warn] global_output/hazards_cache.json okunamadi: {exc}")
     return base
 
 
@@ -279,6 +290,8 @@ def _animate_escape(
     interval_ms: int,
     dt: float,
     wingspan_m: float,
+    global_label: str,
+    local_label: str,
 ) -> None:
     if not out_path:
         return
@@ -341,7 +354,28 @@ def _animate_escape(
     if dyn_xy is not None and dyn_xy.size > 0 and dyn_radius > 0.0:
         dyn_patch = patches.Circle(dyn_xy[0], dyn_radius, fill=False, edgecolor="#212121", linewidth=1.5, linestyle="-")
         ax.add_patch(dyn_patch)
-    state_txt = ax.text(0.02, 0.97, "", transform=ax.transAxes, va="top", ha="left", fontsize=10, color="#424242")
+    info_txt = ax.text(
+        0.02,
+        0.97,
+        "",
+        transform=ax.transAxes,
+        va="top",
+        ha="left",
+        fontsize=10,
+        color="#424242",
+        bbox=dict(boxstyle="round,pad=0.25", facecolor="#ffffff", edgecolor="#bdbdbd", alpha=0.9),
+    )
+    label_txt = ax.text(
+        0.98,
+        0.97,
+        f"Global: {global_label}\\nLokal: {local_label}",
+        transform=ax.transAxes,
+        va="top",
+        ha="right",
+        fontsize=10,
+        color="#263238",
+        bbox=dict(boxstyle="round,pad=0.25", facecolor="#e3f2fd", edgecolor="#90a4ae", alpha=0.85),
+    )
     # Legend is skipped in animation to avoid layout issues during frame rendering.
 
     def _init():
@@ -351,8 +385,11 @@ def _animate_escape(
         plane_patch.set_facecolor(color)
         if dyn_patch is not None:
             dyn_patch.center = dyn_xy[0]
-        state_txt.set_text("Hazir...")
-        return (trail, plane_patch, state_txt, dyn_patch) if dyn_patch is not None else (trail, plane_patch, state_txt)
+        info_txt.set_text("Hazir...")
+        artists = [trail, plane_patch, info_txt, label_txt]
+        if dyn_patch is not None:
+            artists.append(dyn_patch)
+        return tuple(artists)
 
     def _update(frame: int):
         idx = min(frame, len(uav_xy) - 1)
@@ -361,8 +398,8 @@ def _animate_escape(
         color = state_colors.get(state_frames[idx], "#1e88e5")
         plane_patch.set_facecolor(color)
         trail.set_color(color)
-        state_txt.set_text(f"t={idx*dt:4.0f} s | durum={state_frames[idx]}")
-        artists = [trail, plane_patch, state_txt]
+        info_txt.set_text(f"t={idx*dt:4.0f} s | durum={state_frames[idx]}")
+        artists = [trail, plane_patch, info_txt, label_txt]
         if dyn_patch is not None and dyn_xy is not None:
             dyn_idx = min(idx, len(dyn_xy) - 1)
             dyn_patch.center = dyn_xy[dyn_idx]
@@ -751,6 +788,9 @@ def _run_simulation(
     local_idx: Optional[int] = None
     recovery_idx: Optional[int] = None
 
+    goal_arr = np.asarray(global_path[-1], dtype=float) if global_path else np.zeros(3, dtype=float)
+    goal_thresh = max(pipeline.waypoint_radius, 1.0)
+
     for step in range(max_steps):
         result = pipeline.plan_step(
             uav_pos.copy(),
@@ -792,6 +832,10 @@ def _run_simulation(
             }
         )
 
+        # Erken cikis: hedefe ulasildiysa ve carpismasizsa dur
+        dist_goal = float(np.linalg.norm(uav_pos - goal_arr))
+        if dist_goal <= goal_thresh and not risk and not detected:
+            break
         if (
             result.get("waypoint_distance", 1e9) < 25.0
             and pipeline.current_waypoint_idx >= len(global_path) - 1
@@ -836,10 +880,13 @@ def _run_simulation(
                 collision_hits = True
                 break
 
+    goal_arr = np.asarray(global_path[-1], dtype=float) if global_path else np.zeros(3, dtype=float)
+    goal_dist = float(np.linalg.norm(np.asarray(executed[-1], dtype=float) - goal_arr)) if executed else float("inf")
     total_time_ms = float(len(executed) * dt * 1000.0)
     local_duration_ms = float(sum(1 for s in state_hist if s == "local_avoidance") * dt * 1000.0)
     recovery_duration_ms = float(sum(1 for s in state_hist if s == "recovery") * dt * 1000.0)
     detection_ms = detection_idx * dt * 1000.0 if detection_idx is not None else None
+    goal_hit = goal_dist <= pipeline.waypoint_radius
     metrics = {
         "max_track_error_m": float(max(track_errors) if track_errors else 0.0),
         "local_duration_ms": local_duration_ms,
@@ -850,7 +897,8 @@ def _run_simulation(
         "local_start_index": local_idx,
         "recovery_index": recovery_idx,
         "collision": collision_hits,
-        "completed": (pipeline.current_waypoint_idx >= len(global_path) - 1) and not collision_hits,
+        "completed": (goal_hit or pipeline.current_waypoint_idx >= len(global_path) - 1) and not collision_hits,
+        "goal_distance_m": goal_dist,
     }
     extras = {"dynamic_trace": dynamic_trace}
     return executed, state_hist, step_records, metrics, extras
@@ -940,9 +988,9 @@ def main() -> None:
     if algo_selection == "both":
         algo_modes = ["ctga", "ssadwa", "capf", "qvo"]
     elif algo_selection in ("all", "hepsi"):
-        algo_modes = ["hybrid"] + list(solo_algorithms)
+        algo_modes = ["ctga_apf"] + list(solo_algorithms)
     elif algo_selection in hybrid_aliases:
-        algo_modes = ["hybrid"]
+        algo_modes = ["ctga_apf"]
     elif algo_selection in solo_algorithms or algo_selection in alias_map:
         algo_modes = [_uniq([alias_map.get(algo_selection, algo_selection)])[0]]
     else:
@@ -968,7 +1016,14 @@ def main() -> None:
             corridor_half_width_m=corridor_half_width,
         )
         active_algo = pipeline.hybrid_profile or pipeline.local_algo
-        if pipeline.hybrid_profile is not None:
+        base_hybrid = str(per_local.get("hybrid", {}).get("base_algorithm", "")).lower()
+        if active_algo in ("ctga_apf",) and base_hybrid == "capf":
+            plot_local_label = "Hybrid (CTGA+CAPF)"
+        elif active_algo in ("ctga_apf",) and base_hybrid:
+            plot_local_label = f"Hybrid (CTGA+{base_hybrid.upper()})"
+        elif active_algo in ("ctga_apf",) and algo_selection_raw in hybrid_aliases:
+            plot_local_label = "Hybrid (CTGA+APF)"
+        elif pipeline.hybrid_profile is not None:
             plot_local_label = f"Hybrid ({pipeline.local_algo.upper()})"
         elif pipeline.local_algo in ("ctga", "ctga + l1"):
             plot_local_label = "CTGA + L1"
@@ -1110,6 +1165,8 @@ def main() -> None:
                 interval_ms=max(10, int(args.anim_interval * 0.5)),
                 dt=float(args.dt),
                 wingspan_m=float(args.wingspan_m),
+                global_label=global_label,
+                local_label=plot_local_label,
             )
             print(f"Animasyon kaydedildi -> {anim_path}")
         else:
