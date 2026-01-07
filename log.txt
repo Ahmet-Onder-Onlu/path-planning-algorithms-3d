@@ -14,13 +14,13 @@ Theta*       |      0.408 |                 2000 |                 177 |        
 Dinamik Engel Kacis Ozeti:
   Lokal Planlayici: Lokal Planlayici (CTGA + L1)
   Geri Donus      : Placeholder Navigasyon
-  Engel Algilama  : 303 s
-  Lokal Kacis Suresi : 18.0 s
-  Geri Donus Suresi : 0.0 s
-  Maksimum Sapma : 333.0 m
+  Engel Algilama  : 307000 ms
+  Lokal Kacis Suresi : 48000 ms
+  Geri Donus Suresi : 0 ms
+  Maksimum Sapma : 401.7 m
   Gorev Tamamlandi mi? : Evet
 
 Lokal Algoritma Karsilastirmasi:
-  Algoritma        | Sim Sure (s) | Yol Uz. (m) | Node (adet) | Lokal Sure (s) | Geri Donus (s) | Tamamlandi
-  -----------------+--------------+------------+------------+----------------+----------------+-----------
-  CTGA + L1        |        0.015 |    15080.0 |        378 |           18.0 |            0.0 |      Evet
+  Algoritma        | Sim Sure (ms) | Yol Uz. (m) | Node (adet) | Lokal Sure (ms) | Geri Donus (ms) | Tamamlandi
+  -----------------+---------------+------------+------------+-----------------+-----------------+-----------
+  CTGA + L1        |         18.1 |    15160.0 |        380 |          48000 |              0 |      Evet

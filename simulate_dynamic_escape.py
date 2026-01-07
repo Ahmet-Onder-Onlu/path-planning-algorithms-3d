@@ -342,7 +342,7 @@ def _animate_escape(
         dyn_patch = patches.Circle(dyn_xy[0], dyn_radius, fill=False, edgecolor="#212121", linewidth=1.5, linestyle="-")
         ax.add_patch(dyn_patch)
     state_txt = ax.text(0.02, 0.97, "", transform=ax.transAxes, va="top", ha="left", fontsize=10, color="#424242")
-    ax.legend(loc="lower right")
+    # Legend is skipped in animation to avoid layout issues during frame rendering.
 
     def _init():
         trail.set_data([], [])
@@ -806,14 +806,51 @@ def _run_simulation(
         dist = np.min(np.linalg.norm(diffs, axis=1))
         track_errors.append(dist)
 
+    # Collision check (simple cylinder/box + dynamic obstacle)
+    collision_hits = False
+    for step_idx, pt in enumerate(executed):
+        p = np.asarray(pt, dtype=float)
+        # static
+        for box in obstacle_boxes:
+            xmin, ymin, zmin, xmax, ymax, zmax = box
+            if xmin <= p[0] <= xmax and ymin <= p[1] <= ymax and zmin <= p[2] <= zmax:
+                collision_hits = True
+                break
+        if collision_hits:
+            break
+        # dynamic
+        if pipeline.dynamic_obstacle and pipeline.dynamic_enabled:
+            dyn_pos = (
+                np.asarray(dynamic_trace[step_idx]["position"], dtype=float)
+                if step_idx < len(dynamic_trace) and dynamic_trace[step_idx] and dynamic_trace[step_idx].get("position")
+                else np.asarray(pipeline.dynamic_obstacle["position"], dtype=float)
+            )
+            dyn_rad = float(pipeline.dynamic_obstacle.get("radius", 0.0))
+            dyn_h = float(pipeline.dynamic_obstacle.get("height", 0.0))
+            dist_xy = float(np.linalg.norm(p[:2] - dyn_pos[:2]))
+            within_z = True
+            if dyn_h > 0.0:
+                half_h = 0.5 * dyn_h
+                within_z = (dyn_pos[2] - half_h) <= p[2] <= (dyn_pos[2] + half_h)
+            if dist_xy <= dyn_rad and within_z:
+                collision_hits = True
+                break
+
+    total_time_ms = float(len(executed) * dt * 1000.0)
+    local_duration_ms = float(sum(1 for s in state_hist if s == "local_avoidance") * dt * 1000.0)
+    recovery_duration_ms = float(sum(1 for s in state_hist if s == "recovery") * dt * 1000.0)
+    detection_ms = detection_idx * dt * 1000.0 if detection_idx is not None else None
     metrics = {
         "max_track_error_m": float(max(track_errors) if track_errors else 0.0),
-        "local_duration_s": float(sum(1 for s in state_hist if s == "local_avoidance") * dt),
-        "recovery_duration_s": float(sum(1 for s in state_hist if s == "recovery") * dt),
+        "local_duration_ms": local_duration_ms,
+        "recovery_duration_ms": recovery_duration_ms,
+        "total_time_ms": total_time_ms,
+        "detection_ms": detection_ms,
         "detection_index": detection_idx,
         "local_start_index": local_idx,
         "recovery_index": recovery_idx,
-        "completed": pipeline.current_waypoint_idx >= len(global_path) - 1,
+        "collision": collision_hits,
+        "completed": (pipeline.current_waypoint_idx >= len(global_path) - 1) and not collision_hits,
     }
     extras = {"dynamic_trace": dynamic_trace}
     return executed, state_hist, step_records, metrics, extras
@@ -1023,9 +1060,8 @@ def main() -> None:
             waypoints_written = True
 
         detection_txt = "Algilanmadi"
-        if metrics.get("detection_index") is not None:
-            idx = metrics["detection_index"]
-            detection_txt = f"{idx * args.dt:.0f} s"
+        if metrics.get("detection_ms") is not None:
+            detection_txt = f"{metrics['detection_ms']:.0f} ms"
 
         planner_label = plot_local_label
         local_label = f"Lokal Planlayici ({planner_label})"
@@ -1035,14 +1071,13 @@ def main() -> None:
                 f"  Lokal Planlayici: {local_label}",
                 "  Geri Donus      : Placeholder Navigasyon",
                 f"  Engel Algilama  : {detection_txt}",
-                f"  Lokal Kacis Suresi : {metrics['local_duration_s']:.1f} s",
-                f"  Geri Donus Suresi : {metrics['recovery_duration_s']:.1f} s",
+                f"  Lokal Kacis Suresi : {metrics['local_duration_ms']:.0f} ms",
+                f"  Geri Donus Suresi : {metrics['recovery_duration_ms']:.0f} ms",
                 f"  Maksimum Sapma : {metrics['max_track_error_m']:.1f} m",
                 f"  Gorev Tamamlandi mi? : {'Evet' if metrics.get('completed') else 'Hayir'}",
             ]
         )
         print(f"[{algo_choice.upper()}] Dinamik kacis simulasyonu tamamlandi.")
-        print(summary)
         status_txt = "BASARILI" if metrics.get("completed") else "BASARISIZ"
         print(f"Kacis sonucu: {status_txt}")
         print(f"PNG kaydedildi -> {png_path}")
@@ -1088,6 +1123,7 @@ def main() -> None:
                 "path_length": _path_length(executed),
                 "node_count": int(len(executed)),
                 "metrics": metrics,
+                "collision": metrics.get("collision", False),
                 "executed": [p.tolist() for p in executed],
             }
         )
@@ -1098,14 +1134,14 @@ def main() -> None:
         _update_summary_log(log_path, last_summary)
         comp_lines = [
             "Lokal Algoritma Karsilastirmasi:",
-            "  Algoritma        | Sim Sure (s) | Yol Uz. (m) | Node (adet) | Lokal Sure (s) | Geri Donus (s) | Tamamlandi",
-            "  -----------------+--------------+------------+------------+----------------+----------------+-----------",
+            "  Algoritma        | Sim Sure (ms) | Yol Uz. (m) | Node (adet) | Lokal Sure (ms) | Geri Donus (ms) | Tamamlandi",
+            "  -----------------+---------------+------------+------------+-----------------+-----------------+-----------",
         ]
         for item in results_summary:
             metrics = item["metrics"]
             comp_lines.append(
-                f"  {item['label']:<16} | {item['runtime']:>12.3f} | {item['path_length']:>10.1f} | {item['node_count']:>10d} | "
-                f"{metrics['local_duration_s']:>14.1f} | {metrics['recovery_duration_s']:>14.1f} | "
+                f"  {item['label']:<16} | {item['runtime']*1000:>12.1f} | {item['path_length']:>10.1f} | {item['node_count']:>10d} | "
+                f"{metrics['local_duration_ms']:>14.0f} | {metrics['recovery_duration_ms']:>14.0f} | "
                 f"{'Evet' if metrics.get('completed') else 'Hayir':>9}"
             )
         comparison_section = "\n".join(comp_lines)

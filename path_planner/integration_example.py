@@ -166,7 +166,7 @@ class IntegratedUAVNavigationPipeline:
         self._risk_counter = 0
         self._clear_counter = 0
         self._risk_confirm_steps = int(max(1, float(self.local_cfg.get("risk_confirm_steps", 3))))
-        self._risk_clear_steps = int(max(1, float(self.local_cfg.get("risk_clear_steps", 5))))
+        self._risk_clear_steps = int(max(1, float(self.local_cfg.get("risk_clear_steps", 8))))
         # Engage/exit distances (helps avoid late turns or cutting through the obstacle)
         engage_default = max(self.safety_radius + 200.0, 0.8 * self.detection_range)
         exit_default = max(self.safety_radius + 300.0, self.detection_range)
@@ -582,7 +582,7 @@ class IntegratedUAVNavigationPipeline:
         obs_radius = float(self.dynamic_obstacle.get("radius", 0.0))
         buffer_from_radius = obs_radius * max(0.0, self.ctga_radius_buffer_scale)
         base = obs_radius + self.ctga_dynamic_margin + buffer_from_radius + max(0.0, self.ctga_extra_buffer_m)
-        return max(base, self.turn_radius_min + 25.0)
+        return max(base + 100.0, self.turn_radius_min + 25.0)
 
     def _build_ctga_path(
         self,
@@ -663,6 +663,7 @@ class IntegratedUAVNavigationPipeline:
         _, orientation, entry_angle, exit_angle, entry_point, exit_point, sweep = options[0]
         num_arc = max(4, int(abs(sweep) / (math.pi / 18.0)))
         path_points: List[np.ndarray] = []
+        path_points.append(np.array([start_xy[0], start_xy[1], float(position[2])], dtype=float))
         entry_z = float(position[2])
         exit_z = float(rejoin[2])
         path_points.append(np.array([entry_point[0], entry_point[1], entry_z], dtype=float))
@@ -854,6 +855,12 @@ class IntegratedUAVNavigationPipeline:
             allow_replan = self.local_algo != "ctgav2" or not self._ctgav2_locked
             approaching = threat.get("approaching") if threat else None
             should_replan = self._ctga_replan_timer >= self.ctga_replan_interval and allow_replan
+            if threat and threat.get("risk"):
+                tcpa_val = threat.get("tcpa", float("inf"))
+                if math.isfinite(tcpa_val) and tcpa_val <= self.tcpa_horizon:
+                    should_replan = True
+                if threat.get("distance", float("inf")) <= 1.2 * self.exit_distance:
+                    should_replan = True
             if not threat or (not threat.get("risk") and not threat.get("detected")):
                 if self.local_path is not None and self._ctga_path_clear(self.local_path, obstacles):
                     should_replan = False
@@ -881,7 +888,7 @@ class IntegratedUAVNavigationPipeline:
                 self._ctga_replan_timer = 0.0
         cmd = self.local_guidance.plan(position, velocity)
         waypoint = cmd.target
-        self.local_guidance.advance_if_reached(position, self.waypoint_radius * 0.8)
+        self.local_guidance.advance_if_reached(position, min(self.waypoint_radius * 0.3, 80.0))
         dist = self._distance_to_target(position, waypoint)
         return cmd.velocity, cmd.heading, cmd.roll, waypoint, dist
 
@@ -1017,7 +1024,8 @@ class IntegratedUAVNavigationPipeline:
         vel = np.asarray(uav_velocity, dtype=float)
         self._update_dynamic_position(dt)
         threat = self._evaluate_dynamic_threat(pos, vel)
-        if threat["risk"] and threat.get("approaching", False) and threat.get("distance", float("inf")) <= self.engage_distance:
+        near_engage = threat.get("distance", float("inf")) <= self.engage_distance
+        if threat.get("risk") or (threat.get("detected") and near_engage):
             self._risk_counter += 1
         else:
             self._risk_counter = 0
@@ -1039,7 +1047,7 @@ class IntegratedUAVNavigationPipeline:
             elif (
                 (self.ctga_exit_when_not_approaching and (not threat["risk"] and not threat.get("approaching", False)))
                 or not threat["detected"]
-                or self._clear_counter >= self._risk_clear_steps
+                or (self._clear_counter >= self._risk_clear_steps and threat.get("distance", float("inf")) >= self.exit_distance)
             ):
                 self._enter_recovery_mode()
         if self.nav_state == "recovery":
